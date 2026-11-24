@@ -36,6 +36,7 @@ import { PhotoProvider, PhotoView } from "react-photo-view";
 import "react-photo-view/dist/react-photo-view.css";
 import { useTranslations } from "next-intl";
 import { useAnalysisWorkspaceOptional } from "@/features/chat/shared/AnalysisWorkspace";
+import { GenBaseResults } from "@/features/chat/shared/GenBaseResults";
 
 type ReactActivityMessageRenderer<TContent = any> = {
   activityType: string;
@@ -692,6 +693,10 @@ export function createA2UIMessageRenderer(
           ))}
         </div>
       );
+    }
+
+    if (content.type === "genbase-search") {
+      return <GenBaseResults key={JSON.stringify(content)} content={content} />;
     }
 
     if (Array.isArray(content.a2ui_operations)) {

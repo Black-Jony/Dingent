@@ -207,6 +207,9 @@ def mcp_artifact_to_agui_display(
         agui_display["surfaceId"] = surface_id
 
         type_ = item.get("type")
+        if type_ == "genbase-search":
+            display_messages.append(item)
+            continue
         if update_data:
             operations = [a2ui.update_data_model(surface_id, _build_table_data(item, query_args))]
             agui_display["a2ui_operations"].extend(json.loads(a2ui.render(operations))["a2ui_operations"])
@@ -501,15 +504,13 @@ def build_simple_react_agent(
     tools: list[BaseTool],
     system_prompt: str | None = None,
     debug: bool = False,
-    *,
-    input_middleware: AgentMiddleware | None = None,
 ) -> CompiledStateGraph:
     logger.info("Building simple react agent: name={}, tool_count={}, has_system_prompt={}", name, len(tools), bool(system_prompt))
     agent = create_agent(
         model=llm,
         tools=tools,
         system_prompt=system_prompt,
-        middleware=[input_middleware, *middleware] if input_middleware is not None else middleware,
+        middleware=middleware,
         debug=debug,
     )
     agent.name = name

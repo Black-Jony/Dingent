@@ -3,6 +3,7 @@ import { ThinkingCursor } from "@/features/chat/shared/ThinkingCursor";
 import { useMemo } from "react";
 import { AnswerCopyContext } from "./AnswerCopyButton";
 import { getAnswerCopyTargets } from "./answer-copy";
+import { prepareGenBaseMessages } from "./genbase-messages";
 import {
   CopilotChatAssistantMessage,
   CopilotChatMessageView,
@@ -58,8 +59,12 @@ export function getLatestPlanMessages(messages: readonly Message[]): Message[] {
 
 const DingentChatMessageViewImpl = (props: CopilotChatMessageViewProps) => {
   const displayMessages = useMemo(
-    () => getLatestPlanMessages(props.messages ?? []),
-    [props.messages],
+    () =>
+      prepareGenBaseMessages(
+        getLatestPlanMessages(props.messages ?? []),
+        Boolean(props.isRunning),
+      ),
+    [props.messages, props.isRunning],
   );
   const targets = useMemo(
     () => getAnswerCopyTargets(props.messages ?? [], Boolean(props.isRunning)),

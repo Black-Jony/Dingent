@@ -1,7 +1,7 @@
 [plugin]
 id = "ngdc-input-translation"
 display_name = "NGDC 对话翻译"
-description = "调用模型前将当前提问和历史用户提问发送给 NGDC 翻译成英语；聊天记录保留原文。"
+description = "Translate supplied text to English using NGDC; invoked by the agent as a regular MCP tool."
 version = "1.0.0"
 spec_version = "2.0"
 auto_table = false

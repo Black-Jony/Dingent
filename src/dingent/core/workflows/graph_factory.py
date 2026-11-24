@@ -15,19 +15,7 @@ from langgraph_swarm import create_swarm
 from dingent.core.assistants.assistant_factory import AssistantFactory
 from dingent.core.workflows.schemas import ExecutableWorkflow
 from dingent.engine import create_assistant_graphs
-from dingent.engine.agents.input_translation import InputTranslationError
-from dingent.engine.agents.response_language import normalize_response_locale
 from dingent.engine.agents.state import MainState
-
-_TRANSLATION_FAILURE = {
-    "en": "Could not translate the question. Please try again.",
-    "zh-CN": "暂时无法翻译问题，请重试。",
-    "fr": "Impossible de traduire la question. Veuillez réessayer.",
-    "ja": "質問を翻訳できませんでした。もう一度お試しください。",
-    "ru": "Не удалось перевести вопрос. Попробуйте ещё раз.",
-    "ar": "تعذرت ترجمة السؤال. يرجى المحاولة مرة أخرى.",
-    "es": "No se pudo traducir la pregunta. Inténtalo de nuevo.",
-}
 
 
 @dataclass
@@ -111,6 +99,7 @@ class GraphFactory:
         safe_swarm_node = self._create_safe_swarm_node(
             compiled_swarm,
             log_method,
+            default_active,
         )
 
         outer = StateGraph(MainState)
@@ -129,7 +118,7 @@ class GraphFactory:
             checkpointer=checkpointer,
         )
 
-    def _create_safe_swarm_node(self, compiled_swarm: CompiledStateGraph, log_method: Callable):
+    def _create_safe_swarm_node(self, compiled_swarm: CompiledStateGraph, log_method: Callable, start_node: str):
         """
         创建一个包装节点，用于运行 Swarm 并捕获未处理的异常。
         这防止了单个 Agent 的崩溃导致整个应用程序崩溃。
@@ -139,10 +128,9 @@ class GraphFactory:
             try:
                 # HACK:
                 config["recursion_limit"] = 1000
-                return await compiled_swarm.ainvoke(state, config=config)
-            except InputTranslationError:
-                locale = normalize_response_locale(config.get("configurable", {}).get("response_locale")) or "en"
-                return {"messages": [AIMessage(content=_TRANSLATION_FAILURE[locale], additional_kwargs={"error": True, "error_type": "InputTranslationError"})]}
+                # Reset the entry agent once per outer run; handoffs inside the swarm remain unchanged.
+                turn_state = {**state, "active_agent": start_node}
+                return await compiled_swarm.ainvoke(turn_state, config=config)
             except Exception as e:
                 import traceback
 

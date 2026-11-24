@@ -9,11 +9,19 @@ import {
   ThinkingAccordion,
   type ExecutionTraceData,
 } from "./ThinkingAccordion";
+import {
+  GwhDownloadMarkdown,
+  shouldUseGwhDownloadMarkdown,
+} from "./GwhDownloadMarkdown";
+
 export function ThinkingAssistantMessage(
   props: CopilotChatAssistantMessageProps,
 ) {
   const message = props.message as AssistantMessage & ExecutionTraceData;
   const content = message.content || "";
+  const markdownRenderer =
+    props.markdownRenderer ??
+    (shouldUseGwhDownloadMarkdown(content) ? GwhDownloadMarkdown : undefined);
 
   // Extract thinking content
   const regex = /<thinking>([\s\S]*?)<\/thinking>/;
@@ -36,7 +44,12 @@ export function ThinkingAssistantMessage(
     (isRunProgress || !latestAssistant || latestAssistant.id === message.id),
   );
   if (!match) {
-    return <CopilotChatAssistantMessage {...props} />;
+    return (
+      <CopilotChatAssistantMessage
+        {...props}
+        markdownRenderer={markdownRenderer}
+      />
+    );
   }
   const hasAnswer = cleanMessage.content.trim().length > 0;
   const hasToolCalls = Boolean(cleanMessage.toolCalls?.length);
@@ -51,7 +64,11 @@ export function ThinkingAssistantMessage(
     !(isLivePlaceholder && isRunning)
   ) {
     return hasAnswer || hasToolCalls ? (
-      <CopilotChatAssistantMessage {...props} message={cleanMessage} />
+      <CopilotChatAssistantMessage
+        {...props}
+        message={cleanMessage}
+        markdownRenderer={markdownRenderer}
+      />
     ) : null;
   }
 
@@ -77,6 +94,7 @@ export function ThinkingAssistantMessage(
         <CopilotChatAssistantMessage
           {...props}
           message={cleanMessage}
+          markdownRenderer={markdownRenderer}
           className=""
         />
       )}
