@@ -22,6 +22,34 @@ vi.mock("@copilotkit/react-core/v2", () => ({
 }));
 
 describe("ThinkingAssistantMessage", () => {
+  it("shows an empty cached progress message as soon as the local request initializes", () => {
+    const message = {
+      id: "dingent-run-progress-new",
+      role: "assistant" as const,
+      content: "<thinking></thinking>",
+    };
+    const CachedAssistant = memo(ThinkingAssistantMessage, () => true);
+    const progress: RunProgressState = {
+      messageId: message.id,
+      thinkingText: "",
+      isThinking: false,
+      runHasEnded: false,
+      executionSteps: [],
+      executionFailed: false,
+    };
+    const view = (state: RunProgressState) => (
+      <RunProgressContext.Provider value={state}>
+        <CachedAssistant message={message} isRunning={false} />
+      </RunProgressContext.Provider>
+    );
+    const { rerender } = render(view(progress));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    rerender(view({ ...progress, isThinking: true }));
+    expect(screen.getByRole("status")).toHaveTextContent("Working...");
+    rerender(view({ ...progress, runHasEnded: true }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("updates and settles a cached non-final execution message without remounting", () => {
     const CachedAssistant = memo(ThinkingAssistantMessage);
     const message = {

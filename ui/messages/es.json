@@ -576,6 +576,9 @@
     "learnMore": "Aprender más"
   },
   "Renderer": {
+    "gwhScriptDescription": "Descarga todos los archivos de la columna Download con los filtros actuales, en páginas de 10, hasta 100 000 registros. Se agrupan en carpetas con el nombre Assembly y un ZIP. Los fallos se registran sin reintentos; si falla una página, se detiene la consulta.",
+    "gwhScriptCurlHelp": "Requiere Bash, Python 3 y curl. curl transfiere archivos; las bibliotecas estándar de Python gestionan páginas, enlaces HTML, progreso y ZIP. Pega en Bash o guarda y ejecuta con bash.",
+    "scriptTitle": "Script de descarga",
     "componentError": "Error de carga de componentes",
     "error": "Error",
     "noColumns": "No hay columnas de datos disponibles.",
@@ -615,7 +618,17 @@
     "downloadClear": "Borrar selección",
     "downloadSelectPage": "Seleccionar página actual",
     "downloadSelectRecord": "Seleccionar {accession}",
-    "downloadSelectFirst": "Selecciona los datos que deseas descargar."
+    "downloadSelectFirst": "Selecciona los datos que deseas descargar.",
+    "scriptDescription": "Descarga páginas de 10, hasta 100000 registros. Los archivos fallidos se registran sin reintentos. Un fallo de página detiene la consulta. Se conservan las carpetas y el ZIP.",
+    "scriptLanguage": "Tipo de script",
+    "scriptCopied": "Copiado",
+    "scriptSave": "Guardar script",
+    "scriptPythonHelp": "Requiere Python 3. Pega en Bash o ejecuta el archivo .py con Python. truststore es opcional para certificados del sistema. El terminal muestra el progreso y la ruta ZIP.",
+    "scriptCurlHelp": "Requiere Bash 4+, curl, jq y zip. Pega en Bash o guarda y ejecuta con bash. El terminal muestra el progreso y la ruta ZIP.",
+    "scriptCopyFailed": "No se pudo copiar. Copia el script manualmente.",
+    "scriptPreview": "Vista previa del script",
+    "queryNoMatches": "No se encontraron registros con estos criterios.",
+    "queryConditions": "Criterios de búsqueda"
   },
   "Workspace": {
     "select": "Seleccionar espacio de trabajo",

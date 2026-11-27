@@ -576,6 +576,9 @@
     "learnMore": "Learn more"
   },
   "Renderer": {
+    "gwhScriptDescription": "Download all files linked in each assembly's Download column, using the current filters and pages of 10, up to 100,000 records. Files are grouped by Assembly and zipped. Failures are recorded without retrying; a failed query page stops pagination.",
+    "gwhScriptCurlHelp": "Requires Bash, Python 3 and curl. curl transfers files; Python standard libraries handle pagination, HTML links, progress and ZIP packaging. Paste into Bash or save and run with bash.",
+    "scriptTitle": "Download Script",
     "componentError": "Component Render Error",
     "error": "Error",
     "noColumns": "No data columns available.",
@@ -615,7 +618,17 @@
     "downloadClear": "Clear selection",
     "downloadSelectPage": "Select current page",
     "downloadSelectRecord": "Select {accession}",
-    "downloadSelectFirst": "Select records before downloading."
+    "downloadSelectFirst": "Select records before downloading.",
+    "scriptDescription": "Download the complete query in pages of 10, up to 100,000 records. Failed files are not retried; their accessions are recorded. A failed query page stops pagination. Files and ZIP are kept locally.",
+    "scriptLanguage": "Script type",
+    "scriptCopied": "Copied",
+    "scriptSave": "Save script",
+    "scriptPythonHelp": "Python 3. Paste the preview into Bash, or save the .py file and run it with Python. Optional truststore uses system certificates. Progress and the final ZIP path appear in the terminal.",
+    "scriptCurlHelp": "Requires Bash 4+, curl, jq and zip. Paste into Bash or save and run with bash. Progress and the final ZIP path appear in the terminal.",
+    "scriptCopyFailed": "Copy failed. Select and copy the script manually.",
+    "scriptPreview": "Script preview",
+    "queryNoMatches": "No records matched this query.",
+    "queryConditions": "Query conditions"
   },
   "Workspace": {
     "select": "Select Workspace",

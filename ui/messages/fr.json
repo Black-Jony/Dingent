@@ -576,6 +576,9 @@
     "learnMore": "En savoir plus"
   },
   "Renderer": {
+    "gwhScriptDescription": "Télécharge tous les fichiers de la colonne Download avec les filtres actuels, par pages de 10, jusqu’à 100 000 résultats. Les dossiers portent le nom Assembly et sont regroupés en ZIP. Les échecs sont enregistrés sans nouvel essai ; une page en échec arrête la pagination.",
+    "gwhScriptCurlHelp": "Nécessite Bash, Python 3 et curl. curl transfère les fichiers ; les bibliothèques standard Python gèrent les pages, les liens HTML, la progression et le ZIP. Collez dans Bash ou enregistrez puis exécutez avec bash.",
+    "scriptTitle": "Script de téléchargement",
     "componentError": "Erreur de rendu des composants",
     "error": "Erreur",
     "noColumns": "Pas de colonnes de données disponibles.",
@@ -615,7 +618,17 @@
     "downloadClear": "Effacer la sélection",
     "downloadSelectPage": "Sélectionner la page actuelle",
     "downloadSelectRecord": "Sélectionner {accession}",
-    "downloadSelectFirst": "Sélectionnez les données à télécharger."
+    "downloadSelectFirst": "Sélectionnez les données à télécharger.",
+    "scriptDescription": "Télécharge la requête par pages de 10, au maximum 100 000 enregistrements. Les fichiers en échec sont listés sans nouvelle tentative. Une page en échec arrête la recherche. Les fichiers et le ZIP restent en local.",
+    "scriptLanguage": "Type de script",
+    "scriptCopied": "Copié",
+    "scriptSave": "Enregistrer le script",
+    "scriptPythonHelp": "Python 3. Collez dans Bash ou exécutez le fichier .py avec Python. truststore est facultatif pour les certificats système. Progression et chemin du ZIP dans le terminal.",
+    "scriptCurlHelp": "Bash 4+, curl, jq et zip requis. Collez dans Bash ou exécutez le fichier avec bash. Progression et chemin du ZIP dans le terminal.",
+    "scriptCopyFailed": "Copie impossible. Copiez le script manuellement.",
+    "scriptPreview": "Aperçu du script",
+    "queryNoMatches": "Aucun enregistrement ne correspond à cette requête.",
+    "queryConditions": "Critères de recherche"
   },
   "Workspace": {
     "select": "Sélectionnez Espace de travail",

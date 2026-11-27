@@ -576,6 +576,9 @@
     "learnMore": "تعلم المزيد"
   },
   "Renderer": {
+    "gwhScriptDescription": "ينزّل كل ملفات عمود Download وفق المرشحات الحالية، بواقع 10 سجلات للصفحة وحتى 100000 سجل. توضع الملفات في مجلدات بأسماء Assembly وتجمع في ZIP. تسجّل الإخفاقات دون إعادة المحاولة، ويوقف فشل صفحة الاستعلام التصفح.",
+    "gwhScriptCurlHelp": "يتطلب Bash وPython 3 وcurl. ينقل curl الملفات، وتتولى مكتبات Python القياسية الصفحات وروابط HTML والتقدم وإنشاء ZIP. الصق في Bash أو احفظ وشغّل باستخدام bash.",
+    "scriptTitle": "برنامج نصي للتنزيل",
     "componentError": "خطأ في عرض المكوّن",
     "error": "خطأ",
     "noColumns": "لا توجد أعمدة بيانات متاحة.",
@@ -615,7 +618,17 @@
     "downloadClear": "مسح الاختيار",
     "downloadSelectPage": "اختيار الصفحة الحالية",
     "downloadSelectRecord": "اختيار {accession}",
-    "downloadSelectFirst": "يرجى اختيار البيانات قبل تنزيلها."
+    "downloadSelectFirst": "يرجى اختيار البيانات قبل تنزيلها.",
+    "scriptDescription": "ينزّل 10 سجلات لكل صفحة بحد أقصى 100000 سجل. تُسجّل معرّفات الملفات الفاشلة دون إعادة المحاولة. فشل صفحة يوقف البحث. تبقى المجلدات وZIP محليًا.",
+    "scriptLanguage": "نوع البرنامج النصي",
+    "scriptCopied": "تم النسخ",
+    "scriptSave": "حفظ البرنامج النصي",
+    "scriptPythonHelp": "يتطلب Python 3. الصق في Bash أو شغّل ملف .py باستخدام Python. truststore اختياري لشهادات النظام. يظهر التقدم ومسار ZIP في الطرفية.",
+    "scriptCurlHelp": "يتطلب Bash 4+ وcurl وjq وzip. الصق في Bash أو احفظ وشغّل باستخدام bash. يظهر التقدم ومسار ZIP في الطرفية.",
+    "scriptCopyFailed": "تعذّر النسخ. انسخ النص يدويًا.",
+    "scriptPreview": "معاينة البرنامج النصي",
+    "queryNoMatches": "لم يُعثر على سجلات تطابق هذا الاستعلام.",
+    "queryConditions": "شروط البحث"
   },
   "Workspace": {
     "select": "أماكن العمل المختارة",

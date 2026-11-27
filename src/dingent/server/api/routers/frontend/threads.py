@@ -10,6 +10,7 @@ from ag_ui.encoder import EventEncoder
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
 from loguru import logger
+from pydantic import BaseModel
 from sqlmodel import col, delete, select
 
 from dingent.core.config import settings
@@ -27,6 +28,7 @@ from dingent.server.api.dependencies import (
     get_visitor_id,
 )
 from dingent.server.copilot.agents import DingLangGraphAGUIAgent, ding_langchain_messages_to_agui
+from dingent.server.services.chat_runs import chat_runs
 from dingent.server.services.copilotkit_service import CopilotKitSdk
 from dingent.server.services.transcription_service import (
     TranscriptionFailedError,
@@ -267,8 +269,12 @@ async def run(
 ):
     async def event_generator():
         try:
-            async for event in ctx.agent.run(
-                ctx.input_data,
+            discard = getattr(ctx.agent, "discard_stopped_turn", None)
+            async for event in chat_runs.stream(
+                str(ctx.conversation.id),
+                ctx.input_data.run_id,
+                ctx.agent.run(ctx.input_data),
+                on_stop=(lambda: discard(ctx.input_data)) if discard else None,
             ):
                 encoded_event = ctx.encoder.encode(cast(Any, event))
                 yield encoded_event
@@ -318,6 +324,28 @@ async def run(
         media_type=ctx.encoder.get_content_type(),
         headers=headers,
     )
+
+
+class StopRunInput(BaseModel):
+    run_id: str
+
+
+@router.post("/threads/{thread_id}/stop")
+async def stop_run(
+    thread_id: uuid.UUID,
+    body: StopRunInput,
+    session: DbSession,
+    user: CurrentUserOptional,
+    workspace: CurrentWorkspaceAllowGuest,
+    visitor_id: str | None = Depends(get_visitor_id),
+) -> dict[str, bool]:
+    # Reuse the same ownership checks as run/connect; stopping does not build an agent.
+    input_data = RunAgentInput(thread_id=str(thread_id), run_id=body.run_id, state={}, messages=[], tools=[], context=[], forwarded_props={})
+    # Reserve ownership if stop reaches the server before a new thread's first run.
+    conversation = _get_chat_conversation(input_data, session, user, workspace, visitor_id, create=True)
+    assert conversation is not None
+    await chat_runs.stop(str(conversation.id), body.run_id)
+    return {"stopped": True}
 
 
 @router.post("/agent/{agent_id}/connect")

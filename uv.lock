@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.14"
 
 [[package]]
@@ -829,6 +829,7 @@ dependencies = [
     { name = "sqlmodel" },
     { name = "toml" },
     { name = "tomlkit" },
+    { name = "truststore" },
     { name = "typer" },
 ]
 
@@ -887,6 +888,7 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.25" },
     { name = "toml", specifier = ">=0.10.2" },
     { name = "tomlkit", specifier = ">=0.13.3" },
+    { name = "truststore", specifier = ">=0.10.4,<0.11" },
     { name = "typer", specifier = ">=0.16.0" },
 ]
 provides-extras = ["speech"]

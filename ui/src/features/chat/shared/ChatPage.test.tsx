@@ -9,7 +9,10 @@ const updateThreadTitle = vi.fn();
 const addMessage = vi.fn();
 const runAgent = vi.fn().mockResolvedValue(undefined);
 const stopAgent = vi.fn();
+const abortRun = vi.fn();
 const detachActiveRun = vi.fn().mockResolvedValue(undefined);
+const stopBackend = vi.fn().mockResolvedValue({ data: { stopped: true } });
+const setMessages = vi.fn();
 const replace = vi.fn();
 const closeArtifact = vi.fn();
 let sidebarAttachments:
@@ -27,11 +30,17 @@ let copilotIsRunning = false;
 let historyIsLoading = false;
 let currentSearchParams = new URLSearchParams();
 let agentSubscriber: {
+  onRunInitialized?: (input?: {
+    input: { runId: string; threadId: string };
+  }) => Promise<undefined>;
   onToolCallStartEvent?: (input: { event: any }) => undefined;
   onActivitySnapshotEvent?: (input: { event: any }) => undefined;
-  onRunFinalized?: () => undefined;
-  onRunFailed?: () => undefined;
-  onEvent: (input: { event: any }) => undefined;
+  onRunFinalized?: (input?: { input: { runId: string } }) => undefined;
+  onRunFailed?: (input?: { input: { runId: string } }) => undefined;
+  onEvent: (input: {
+    event: any;
+    input?: { runId: string; threadId: string };
+  }) => unknown;
 } | null = null;
 type ToolCallRenderer = (input: {
   status: string;
@@ -72,6 +81,8 @@ const mockedAgent = {
   addMessage,
   threadId: "thread-1",
   detachActiveRun,
+  abortRun,
+  setMessages,
 };
 
 vi.mock("next-intl", async (importOriginal) => {
@@ -211,6 +222,7 @@ vi.mock("@/features/workflows/hooks", () => ({
 
 vi.mock("@/lib/api/client", () => ({
   getClientApi: () => ({
+    http: { post: stopBackend },
     forWorkspace: () => ({ workflows: {} }),
   }),
 }));
@@ -286,6 +298,9 @@ describe("ChatPage", () => {
     addMessage.mockClear();
     runAgent.mockClear();
     stopAgent.mockClear();
+    abortRun.mockClear();
+    stopBackend.mockClear();
+    setMessages.mockClear();
     detachActiveRun.mockClear();
     stopCurrentRunHandler = undefined;
     replace.mockClear();
@@ -533,8 +548,14 @@ describe("ChatPage", () => {
       });
     });
     await act(async () => stopCurrentRunHandler?.());
-    expect(stopAgent).toHaveBeenCalledWith({ agent: mockedAgent });
+    expect(abortRun).toHaveBeenCalledTimes(1);
     expect(detachActiveRun).toHaveBeenCalledTimes(1);
+    expect(stopBackend).toHaveBeenCalledWith(
+      "/workspace-slug/chat/threads/thread-1/stop",
+      { run_id: "stopped-run" },
+      expect.any(Object),
+    );
+    expect(setMessages).toHaveBeenCalledWith([defaultAgentMessages[0]]);
     expect(renderedTrace?.executionStopped).toBe(true);
     expect(screen.queryByTestId("running-indicator")).not.toBeInTheDocument();
     act(() => {
@@ -545,6 +566,79 @@ describe("ChatPage", () => {
     expect(renderedTrace?.executionStopped).toBe(false);
     expect(renderedTrace?.executionSteps).toHaveLength(0);
     expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
+  });
+
+  it("ignores stopped-run snapshots and finalization while the next question is running", async () => {
+    render(<ChatPage />);
+    const oldInput = { runId: "old", threadId: "thread-1" };
+    await act(async () => {
+      await agentSubscriber?.onRunInitialized?.({ input: oldInput });
+    });
+    await act(async () => stopCurrentRunHandler?.());
+    const nextInput = { runId: "next", threadId: "thread-1" };
+    await act(async () => {
+      await agentSubscriber?.onRunInitialized?.({ input: nextInput });
+    });
+    act(() => {
+      expect(
+        agentSubscriber?.onEvent({
+          input: oldInput,
+          event: {
+            type: "MESSAGES_SNAPSHOT",
+            messages: [{ role: "assistant", content: "late greeting" }],
+          },
+        }),
+      ).toEqual({ stopPropagation: true });
+      agentSubscriber?.onRunFinalized?.({ input: oldInput });
+      agentSubscriber?.onRunFailed?.({ input: oldInput });
+    });
+    expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
+    expect(renderedTrace?.executionFailed).toBe(false);
+    act(() => {
+      agentSubscriber?.onRunFinalized?.({ input: nextInput });
+    });
+    expect(screen.queryByTestId("running-indicator")).not.toBeInTheDocument();
+  });
+
+  it("waits for backend cancellation before launching another run, even before RUN_STARTED", async () => {
+    let finishStop!: () => void;
+    stopBackend.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishStop = resolve;
+      }),
+    );
+    render(<ChatPage />);
+    await act(async () => {
+      await agentSubscriber?.onRunInitialized?.({
+        input: { runId: "preparing", threadId: "thread-1" },
+      });
+    });
+    let stopping!: Promise<void>;
+    act(() => {
+      stopping = stopCurrentRunHandler!();
+    });
+    expect(stopBackend).toHaveBeenCalledWith(
+      expect.any(String),
+      { run_id: "preparing" },
+      expect.any(Object),
+    );
+    let initialized = false;
+    let initializing!: Promise<unknown>;
+    act(() => {
+      initializing = agentSubscriber!.onRunInitialized!({
+        input: { runId: "next", threadId: "thread-1" },
+      }).then(() => {
+        initialized = true;
+      });
+    });
+    expect(initialized).toBe(false);
+    await act(async () => {
+      finishStop();
+      await stopping;
+      await initializing;
+    });
+    expect(initialized).toBe(true);
+    expect(renderedTrace?.executionStopped).toBe(false);
   });
 
   it("does not render repeated plan acknowledgments without a task list", () => {
@@ -876,6 +970,37 @@ describe("ChatPage", () => {
     const messageText = screen.getByTestId("message-view").textContent || "";
     expect(messageText).not.toContain("Received result: a2ui-surface");
     expect(messageText).toContain("unassociated-activity:");
+  });
+
+  it("shows progress before any server events on a new thread and settles request failures", () => {
+    agentMessages = [];
+    const { rerender } = render(<ChatPage />);
+    agentMessages = [
+      { id: "first-user", role: "user", content: "First question" },
+    ];
+    rerender(<ChatPage />);
+    expect(screen.queryByTestId("running-indicator")).not.toBeInTheDocument();
+
+    act(() => {
+      agentSubscriber?.onRunInitialized?.();
+    });
+    expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
+    expect(screen.getByTestId("message-view")).toHaveTextContent(
+      "<thinking></thinking>",
+    );
+
+    act(() => {
+      agentSubscriber?.onRunFailed?.();
+    });
+    expect(screen.queryByTestId("running-indicator")).not.toBeInTheDocument();
+    expect(renderedTrace?.executionFailed).toBe(true);
+
+    // A subsequent local request clears the previous terminal state before RUN_STARTED.
+    act(() => {
+      agentSubscriber?.onRunInitialized?.();
+    });
+    expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
+    expect(renderedTrace?.executionFailed).toBe(false);
   });
 
   it("shows only a temporary loader for a tool-free run and removes it on completion", () => {

@@ -96,6 +96,8 @@ class AssistantRuntime:
                 tools = await load_mcp_tools(client.session)
             for t in tools:
                 t.metadata = {**(t.metadata or {}), "dingent_auto_table": inst.manifest.auto_table}
+                if limit := inst.manifest.tool_call_limits.get(t.name):
+                    t.metadata.update({"dingent_max_calls_per_turn": limit, "dingent_call_limit_key": f"{inst.id}:{t.name}"})
 
                 async def call_tool(
                     arguments: dict,

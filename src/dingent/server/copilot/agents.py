@@ -1,6 +1,7 @@
 import json
 import uuid
 from collections.abc import AsyncGenerator
+from copy import deepcopy
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from typing import Any
@@ -37,12 +38,14 @@ from ag_ui_langgraph.utils import (
     stringify_if_needed,
 )
 from copilotkit import LangGraphAGUIAgent
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.types import StateSnapshot
 from loguru import logger
 
 from dingent.engine.agents import messages as DingMessages
 from dingent.engine.agents.response_language import normalize_response_locale
-from dingent.engine.agents.simple_agent import mcp_artifact_to_agui_display
+from dingent.engine.agents.tool_call_limits import BUDGET_METADATA
 
 
 class DingRunAgentInput(RunAgentInput):
@@ -197,6 +200,7 @@ def ding_langchain_messages_to_agui(messages: list[BaseMessage]) -> list[AGUIMes
 
 def ding_agui_messages_to_langchain(messages: list[AGUIMessage]) -> list[BaseMessage]:
     langchain_messages = []
+    incomplete_call_ids: set[str] = set()
     for message in messages:
         role = message.role
         if role == "user":
@@ -219,14 +223,26 @@ def ding_agui_messages_to_langchain(messages: list[AGUIMessage]) -> list[BaseMes
             tool_calls = []
             if hasattr(message, "tool_calls") and message.tool_calls:
                 for tc in message.tool_calls:
+                    try:
+                        arguments = json.loads(tc.function.arguments) if tc.function.arguments else {}
+                        if not isinstance(arguments, dict):
+                            raise ValueError("Tool arguments must be a JSON object")
+                    except (ValueError, TypeError):
+                        # Stopping during TOOL_CALL_ARGS leaves partial JSON in client history.
+                        # Never turn it into an executable call with invented/default arguments.
+                        incomplete_call_ids.add(tc.id)
+                        logger.warning("Ignoring incomplete tool call in chat history: tool_call_id={}", tc.id)
+                        continue
                     tool_calls.append(
                         {
                             "id": tc.id,
                             "name": tc.function.name,
-                            "args": json.loads(tc.function.arguments) if hasattr(tc, "function") and tc.function.arguments else {},
+                            "args": arguments,
                             "type": "tool_call",
                         }
                     )
+            if message.tool_calls and not tool_calls and not message.content:
+                continue
             langchain_messages.append(
                 AIMessage(
                     id=message.id,
@@ -244,6 +260,8 @@ def ding_agui_messages_to_langchain(messages: list[AGUIMessage]) -> list[BaseMes
                 )
             )
         elif role == "tool":
+            if message.tool_call_id in incomplete_call_ids:
+                continue
             langchain_messages.append(
                 ToolMessage(
                     id=message.id,
@@ -354,6 +372,8 @@ def ding_make_json_safe(value: Any, _seen: set[int] | None = None) -> Any:
 
 
 ag_ui_langgraph.agent.langchain_messages_to_agui = ding_langchain_messages_to_agui
+# prepare_stream uses the converter imported into the agent module.
+ag_ui_langgraph.agent.agui_messages_to_langchain = ding_agui_messages_to_langchain
 ag_ui_langgraph.utils.agui_messages_to_langchain = ding_agui_messages_to_langchain
 ag_ui_langgraph.utils.make_json_safe = ding_make_json_safe
 
@@ -362,6 +382,49 @@ class DingLangGraphAGUIAgent(LangGraphAGUIAgent):
     """
     自定义 Agent 类
     """
+
+    async def discard_stopped_turn(self, input: RunAgentInput) -> None:
+        """Remove stopped outputs from the checkpoint so snapshots cannot resurrect them."""
+        user = next((message for message in reversed(input.messages) if message.role == "user"), None)
+        if user is None:
+            return
+        base_config = self.graph.config or {}
+        config: RunnableConfig = {**base_config, "configurable": {**base_config.get("configurable", {}), "thread_id": input.thread_id}}
+        state = await self.graph.aget_state(config, subgraphs=True)
+        messages = state.values.get("messages", [])
+        # A cancelled subagent may not yet have returned its budget to the parent.
+        # Preserve these reservations while removing the interrupted answer.
+        budgets: dict[str, list[dict[str, Any]]] = {}
+
+        def collect(snapshot: StateSnapshot) -> None:
+            for message in snapshot.values.get("messages", []):
+                if isinstance(message, HumanMessage) and message.id == user.id:
+                    for key, entries in message.response_metadata.get(BUDGET_METADATA, {}).items():
+                        current = budgets.setdefault(key, [])
+                        for entry in entries:
+                            if not any(saved["id"] == entry["id"] for saved in current):
+                                current.append(deepcopy(entry))
+            for task in snapshot.tasks:
+                if isinstance(task.state, StateSnapshot):
+                    collect(task.state)
+
+        collect(state)
+        removing = False
+        removals = []
+        for message in messages:
+            if isinstance(message, HumanMessage):
+                if removing:
+                    break
+                removing = message.id == user.id
+            elif removing and message.id:
+                removals.append(RemoveMessage(id=message.id))
+        if budgets:
+            parent_user = next((message for message in messages if isinstance(message, HumanMessage) and message.id == user.id), None)
+            if parent_user:
+                metadata = {**parent_user.response_metadata, BUDGET_METADATA: budgets}
+                removals.insert(0, parent_user.model_copy(update={"response_metadata": metadata}))
+        if removals:
+            await self.graph.aupdate_state(config, {"messages": removals})
 
     async def run(self, input: RunAgentInput, extra_config: dict | None = None) -> AsyncGenerator[str]:
         previous_config = self.config
@@ -492,6 +555,7 @@ class DingLangGraphAGUIAgent(LangGraphAGUIAgent):
         config["configurable"] = {
             **config.get("configurable", {}),
             "response_locale": normalize_response_locale((input.forwarded_props or {}).get("response_locale")),
+            "tool_limit_run_id": input.run_id,
         }
         previous_count = len(agent_state.values.get("messages", []))
         agent_state.values["messages"] = [msg for msg in agent_state.values.get("messages", []) if msg.type != "activity"]
@@ -602,42 +666,8 @@ class DingLangGraphAGUIAgent(LangGraphAGUIAgent):
     def _emit_tool_output_activity_snapshot_events(self, event: Any) -> list[Any]:
         if event.get("event") != ag_ui_langgraph.LangGraphEventTypes.OnToolEnd:
             return []
-
-        tool_output = event.get("data", {}).get("output")
-        if isinstance(tool_output, ToolMessage):
-            artifact = tool_output.artifact
-            tool_call_id = tool_output.tool_call_id
-        elif isinstance(tool_output, dict):
-            artifact = tool_output.get("artifact")
-            tool_call_id = tool_output.get("tool_call_id")
-        else:
-            return []
-
-        if not isinstance(artifact, dict) or not tool_call_id:
-            return []
-
-        structured_content = artifact.get("structured_content")
-        if isinstance(structured_content, str) and structured_content.strip():
-            try:
-                structured_content = json.loads(structured_content)
-            except json.JSONDecodeError:
-                return []
-
-        if not isinstance(structured_content, dict):
-            return []
-
-        display = structured_content.get("display")
-        if not display:
-            return []
-
-        content = mcp_artifact_to_agui_display(
-            tool_name=str(event.get("name") or "tool"),
-            query_args=event.get("data", {}).get("input", {}),
-            surface_base_id=str(tool_call_id),
-            artifact=display,
-        )
-        activity_message = DingMessages.ActivityMessage(id=f"{tool_call_id}:activity", content=content)
-        return self._emit_activity_snapshot_events(activity_message, event)
+        # Tool output is internal. Only explicit ActivityMessage publication enters the UI.
+        return []
 
     def _emit_thinking_events(self, reasoning_data: LangGraphReasoning):
         if not reasoning_data or "type" not in reasoning_data or "text" not in reasoning_data:
@@ -696,13 +726,36 @@ class DingLangGraphAGUIAgent(LangGraphAGUIAgent):
             return
 
         command_tool_events = [evt async for evt in self._handle_command_tool_end_event(event)]
+        emitted_results = self.active_run.setdefault("emitted_tool_result_ids", set())
         if command_tool_events:
             for evt in command_tool_events:
+                if evt.type == EventType.TOOL_CALL_RESULT:
+                    emitted_results.add(evt.tool_call_id)
                 yield evt
             return
 
         async for evt in super()._handle_single_event(event, state):
+            if evt.type == EventType.TOOL_CALL_RESULT:
+                emitted_results.add(evt.tool_call_id)
             yield evt
+
+        # Middleware results enter the graph through the tools node, after
+        # on_tool_end. Publish them when the node commits its message update.
+        if event_type == "on_chain_end" and event.get("name") == "tools":
+            output = event.get("data", {}).get("output")
+            if isinstance(output, dict):
+                for message in output.get("messages", []):
+                    if isinstance(message, ToolMessage) and message.tool_call_id not in emitted_results:
+                        emitted_results.add(message.tool_call_id)
+                        yield self._dispatch_event(
+                            ag_ui_langgraph.agent.ToolCallResultEvent(
+                                type=EventType.TOOL_CALL_RESULT,
+                                tool_call_id=message.tool_call_id,
+                                message_id=str(message.id or uuid.uuid4()),
+                                content=normalize_tool_content(message.content),
+                                role="tool",
+                            )
+                        )
 
         for evt in self._emit_tool_output_activity_snapshot_events(event):
             yield evt

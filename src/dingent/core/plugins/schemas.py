@@ -5,7 +5,7 @@ from typing import Any, Literal
 import toml
 from fastmcp.mcp_config import MCPServerTypes
 from langchain_core.tools import StructuredTool
-from pydantic import PrivateAttr, model_validator
+from pydantic import PositiveInt, PrivateAttr, model_validator
 from sqlmodel import Field, SQLModel
 
 
@@ -39,6 +39,7 @@ class PluginManifest(PluginBase):
     python_version: str | None = None
     config_schema: list["PluginConfigSchema"] | None = None
     auto_table: bool = Field(True, description="Automatically display plain JSON tool results as tables")
+    tool_call_limits: dict[str, PositiveInt] = Field(default_factory=dict, description="Maximum actual calls per user turn, keyed by MCP tool name")
     _plugin_path: Path | None = PrivateAttr(default=None)
 
     @classmethod

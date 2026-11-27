@@ -576,6 +576,9 @@
     "learnMore": "了解更多"
   },
   "Renderer": {
+    "gwhScriptDescription": "按当前检索条件每页查询 10 条，最多下载 10 万条记录的 Download 列中所有文件。以 Assembly 为文件夹名，统一打包为 ZIP。失败不重试，仅记录编号；查询某页失败时停止翻页。",
+    "gwhScriptCurlHelp": "需要 Bash、Python 3 和 curl。curl 负责传输文件，Python 标准库负责分页、解析 HTML 链接、进度和 ZIP 打包。可复制到 Bash 执行，也可保存后用 bash 运行。",
+    "scriptTitle": "下载脚本",
     "componentError": "组件渲染错误",
     "error": "错误",
     "noColumns": "没有可用的数据列。",
@@ -615,7 +618,17 @@
     "downloadClear": "清空选择",
     "downloadSelectPage": "选择当前页",
     "downloadSelectRecord": "选择 {accession}",
-    "downloadSelectFirst": "请先勾选需要下载的数据"
+    "downloadSelectFirst": "请先勾选需要下载的数据",
+    "scriptDescription": "按当前查询条件从第 1 页下载，每页 10 条，最多 10 万条。文件失败不重试，仅记录编号；查询页失败则停止翻页。保留本地文件夹和 ZIP。",
+    "scriptLanguage": "脚本类型",
+    "scriptCopied": "已复制",
+    "scriptSave": "下载脚本",
+    "scriptPythonHelp": "需要 Python 3。预览可直接粘贴到 Bash，或下载 .py 文件后用 Python 执行。可选安装 truststore 使用系统证书库。终端显示进度和最终 ZIP 的绝对路径。",
+    "scriptCurlHelp": "需要 Bash 4+、curl、jq 和 zip。预览可直接粘贴到 Bash，或保存后用 bash 执行。终端显示进度和最终 ZIP 的绝对路径。",
+    "scriptCopyFailed": "复制失败，请手动选中并复制脚本。",
+    "scriptPreview": "完整脚本预览",
+    "queryNoMatches": "本次检索条件下未查到记录。",
+    "queryConditions": "检索条件"
   },
   "Workspace": {
     "select": "选择工作区",

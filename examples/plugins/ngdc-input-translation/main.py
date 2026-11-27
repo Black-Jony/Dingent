@@ -13,7 +13,7 @@ async def translate_to_english(text: str) -> str:
     if not text.strip():
         return text
     async with (
-        aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session,
+        aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as session,
         session.post(
             TRANSLATION_URL,
             json={"sourceLang": "auto", "targetLang": "en_XX", "text": text},

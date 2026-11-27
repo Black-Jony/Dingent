@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { AnswerCopyContext } from "./AnswerCopyButton";
 import { getAnswerCopyTargets } from "./answer-copy";
 import { prepareGenBaseMessages } from "./genbase-messages";
+import { prepareGwhMessages } from "./gwh-messages";
 import {
   CopilotChatAssistantMessage,
   CopilotChatMessageView,
@@ -60,8 +61,11 @@ export function getLatestPlanMessages(messages: readonly Message[]): Message[] {
 const DingentChatMessageViewImpl = (props: CopilotChatMessageViewProps) => {
   const displayMessages = useMemo(
     () =>
-      prepareGenBaseMessages(
-        getLatestPlanMessages(props.messages ?? []),
+      prepareGwhMessages(
+        prepareGenBaseMessages(
+          getLatestPlanMessages(props.messages ?? []),
+          Boolean(props.isRunning),
+        ),
         Boolean(props.isRunning),
       ),
     [props.messages, props.isRunning],
@@ -79,7 +83,19 @@ const DingentChatMessageViewImpl = (props: CopilotChatMessageViewProps) => {
         assistantMessage={
           AnswerAssistantMessage as typeof CopilotChatAssistantMessage
         }
-      />
+      >
+        {({ messageElements, interruptElement }) => (
+          // Variable-height answers and portal-mounted tables need stable DOM heights.
+          // The supported layout slot avoids virtualizer estimates competing with scroll anchoring.
+          <div
+            data-testid="copilot-message-list"
+            className={`copilotKitMessages flex flex-col ${props.className ?? ""}`}
+          >
+            {messageElements}
+            {interruptElement}
+          </div>
+        )}
+      </CopilotChatMessageView>
     </AnswerCopyContext.Provider>
   );
 };

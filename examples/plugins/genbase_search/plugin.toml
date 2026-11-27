@@ -1,0 +1,12 @@
+[plugin]
+id = "genbase"
+display_name = "GenBase 数据查询"
+description = "按字段组合检索 GenBase 核酸和蛋白序列，支持自由文本及分页"
+version = "1.0.0"
+spec_version = "2.0"
+auto_table = false
+
+[plugin.server]
+transport = "stdio"
+command = "uv"
+args = ["run", "--locked", "--no-dev", "main.py"]

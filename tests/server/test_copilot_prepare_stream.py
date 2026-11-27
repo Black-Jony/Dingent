@@ -11,6 +11,20 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from dingent.server.copilot.agents import DingLangGraphAGUIAgent
 
 
+@pytest.mark.asyncio
+async def test_middleware_tool_results_complete_progress_once(mocker):
+    agent = DingLangGraphAGUIAgent(name="test", graph=mocker.MagicMock())
+    agent.active_run = {"id": "run", "has_function_streaming": True, "model_made_tool_call": False, "state_reliable": True}
+    message = ToolMessage(content="Translation timed out", tool_call_id="translation", status="error")
+    event = {"event": "on_chain_end", "name": "tools", "data": {"output": {"messages": [message]}}}
+    events = [item async for item in agent._handle_single_event(event, {"messages": [message]})]
+    replay = [item async for item in agent._handle_single_event(event, {"messages": [message]})]
+    results = [item for item in events if isinstance(item, ToolCallResultEvent)]
+    assert len(results) == 1
+    assert results[0].tool_call_id == "translation"
+    assert not any(isinstance(item, ToolCallResultEvent) for item in replay)
+
+
 def build_run_input(*, forwarded_props=None, messages=None) -> RunAgentInput:
     return RunAgentInput(
         threadId=str(uuid.uuid4()),

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/bio-data-loader.iml" filepath="$PROJECT_DIR$/.idea/bio-data-loader.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/dingent.iml" filepath="$PROJECT_DIR$/.idea/dingent.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/dingent-genbase-plugin.iml" filepath="$PROJECT_DIR$/.idea/dingent-genbase-plugin.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/dingent-multi-database-plugin.iml" filepath="$PROJECT_DIR$/.idea/dingent-multi-database-plugin.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/dingent-ngdc-input-translation.iml" filepath="$PROJECT_DIR$/.idea/dingent-ngdc-input-translation.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/dingent@1.iml" filepath="$PROJECT_DIR$/.idea/dingent@1.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/gyp-next.iml" filepath="$PROJECT_DIR$/.idea/gyp-next.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/single-cell-analyzer.iml" filepath="$PROJECT_DIR$/.idea/single-cell-analyzer.iml" />
+    </modules>
+  </component>
+</project>

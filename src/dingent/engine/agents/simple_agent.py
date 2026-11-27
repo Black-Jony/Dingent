@@ -16,8 +16,11 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 from loguru import logger
 
+from .data_tool_routing import configure_data_tools
 from .messages import ActivityMessage
+from .query_presentation import QUERY_ARTIFACT_TYPE, make_query_artifact, show_query_results
 from .response_language import normalize_response_locale, with_response_language, with_response_language_hint
+from .tool_call_limits import PerTurnToolLimits
 
 _ORIGINAL_CONVERT_MESSAGE_TO_DICT = langchain_litellm_chat_models._convert_message_to_dict
 
@@ -47,7 +50,7 @@ langchain_litellm_chat_models._convert_message_to_dict = _convert_message_to_dic
 def _format_table_value(value: Any) -> str:
     if value is None:
         return ""
-    if isinstance(value, (dict, list)):
+    if isinstance(value, dict | list):
         return json.dumps(value, ensure_ascii=False, default=str)
     return str(value)
 
@@ -396,9 +399,32 @@ class DingMiddleware(AgentMiddleware):
                 artifact: dict[str, Any] | list[dict[str, Any]] | None = None
                 data = _extract_tool_data(content, result.artifact)
 
-                if isinstance(data, dict) and "display" in data:
+                if tool_name.endswith("search_genbase") and isinstance(data.get("data"), dict) and data["data"].get("source") == "GenBase":
+                    payload = data["data"]
+                    display = {"type": "genbase-search", "title": f"GenBase · {payload['data_type']}", "result": payload, "sort_rule": tool_args.get("sort_rule", "desc")}
+                    artifact, model_text = make_query_artifact(
+                        source="GenBase",
+                        query={"term": payload["term"], "data_type": payload["data_type"], "filters": payload.get("filters", {}), "sort_rule": tool_args.get("sort_rule", "desc")},
+                        data=payload,
+                        summary={key: value for key, value in payload.items() if key != "items"},
+                        displays=[display] if payload["total"] > 0 and payload["items"] else [],
+                        query_id=data.get("query_id"),
+                    )
+                elif tool_name.endswith("search_gwh_assemblies") and all(key in data for key in ("totalHits", "length", "page", "data")):
+                    artifact, model_text = make_query_artifact(
+                        source="GWH",
+                        query=tool_args,
+                        data=data,
+                        summary={key: value for key, value in data.items() if key != "data"},
+                        displays=[{"type": "gwh-search", "title": "GWH", "result": data, "query": tool_args}] if data["totalHits"] > 0 and data["data"] else [],
+                    )
+                elif data.get("type") == "query-result" and isinstance(data.get("summary"), dict) and isinstance(data.get("display", []), list):
+                    artifact, model_text = make_query_artifact(
+                        source=tool_name, query=tool_args, data=data.get("data"), summary=data["summary"], displays=data.get("display", []), query_id=data.get("query_id")
+                    )
+                elif isinstance(data, dict) and "display" in data:
                     display = data.get("display")
-                    if isinstance(display, (dict, list)):
+                    if isinstance(display, dict | list):
                         artifact = display
                     payload = data.get("data")
                     model_text = data.get("model_text", content)
@@ -415,11 +441,16 @@ class DingMiddleware(AgentMiddleware):
                 else:
                     model_text = content
 
+                # Legacy display payloads and automatically adapted JSON are candidates, never immediate UI events.
+                if artifact and not (isinstance(artifact, dict) and artifact.get("type") == QUERY_ARTIFACT_TYPE):
+                    display = mcp_artifact_to_agui_display(tool_name, tool_args, tool_call_id, artifact)
+                    artifact, model_text = make_query_artifact(source=tool_name, query=tool_args, data=data, summary={"summary": model_text}, displays=display)
+
                 # 构建消息列表
                 collected_messages: list = [ToolMessage(content=model_text, tool_call_id=tool_call_id, artifact=artifact)]
 
                 # 如果有 artifact，生成 ActivityMessage
-                if artifact:
+                if artifact and not (isinstance(artifact, dict) and artifact.get("type") in {QUERY_ARTIFACT_TYPE}):
                     agui_display = mcp_artifact_to_agui_display(
                         tool_name=tool_name,
                         query_args=tool_call.get("args", {}),
@@ -506,11 +537,17 @@ def build_simple_react_agent(
     debug: bool = False,
 ) -> CompiledStateGraph:
     logger.info("Building simple react agent: name={}, tool_count={}, has_system_prompt={}", name, len(tools), bool(system_prompt))
+    tools, system_prompt = configure_data_tools(tools, system_prompt)
+    if tools and not any(item.name == "show_query_results" for item in tools):
+        tools = [*tools, show_query_results]
+    agent_middleware = list(middleware)
+    if any((item.metadata or {}).get("dingent_max_calls_per_turn") for item in tools):
+        agent_middleware.insert(0, PerTurnToolLimits(tools))
     agent = create_agent(
         model=llm,
         tools=tools,
         system_prompt=system_prompt,
-        middleware=middleware,
+        middleware=agent_middleware,
         debug=debug,
     )
     agent.name = name

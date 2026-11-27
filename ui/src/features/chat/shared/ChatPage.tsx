@@ -266,6 +266,9 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   } | null>(null);
   const [isUrlAutoAsking, setIsUrlAutoAsking] = useState(false);
   const pendingLaunchRef = useRef<symbol | null>(null);
+  const activeRunRef = useRef<{ runId: string; threadId: string } | null>(null);
+  const stoppedRunsRef = useRef(new Set<string>());
+  const pendingStopRef = useRef<Promise<unknown> | null>(null);
   const [runHasEnded, setRunHasEnded] = useState(false);
   const activeThreadIdRef = useRef(activeThreadId);
   const urlQuestionMessageRef = useRef(urlQuestionMessage);
@@ -524,33 +527,121 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     };
 
     const thinkingSubscriber = {
-      onRunFinalized: () => {
+      onRunInitialized: async ({
+        input,
+      }: { input?: { runId: string; threadId: string } } = {}) => {
+        activeRunRef.current = input
+          ? { runId: input.runId, threadId: input.threadId }
+          : null;
+        if (pendingStopRef.current) await pendingStopRef.current;
         if (!subscribed) return undefined;
+        if (
+          input &&
+          (stoppedRunsRef.current.has(input.runId) ||
+            activeRunRef.current?.runId !== input.runId)
+        )
+          return undefined;
+        // The backend can prepare the workflow before emitting RUN_STARTED.
+        // Show local feedback throughout that wait, including a new thread's first run.
+        setRunHasEnded(false);
+        setExecutionSteps([]);
+        setExecutionFailed(false);
+        setExecutionStopped(false);
+        clearThinkingText();
+        setIsThinking(true);
+        processStepNumberRef.current = 0;
+        meaningfulProcessStepCountRef.current = 0;
+        recordedProcessEventsRef.current.clear();
+        toolCallLabelsRef.current.clear();
+        timingStatsRef.current = null;
+        ensureTimingStats({ runId: input?.runId });
+        return undefined;
+      },
+      onRunFinalized: ({ input }: { input?: { runId: string } } = {}) => {
+        if (
+          !subscribed ||
+          (input &&
+            (stoppedRunsRef.current.has(input.runId) ||
+              activeRunRef.current?.runId !== input.runId))
+        )
+          return undefined;
         setRunHasEnded(true);
         setIsThinking(false);
         setIsUrlAutoAsking(false);
         return undefined;
       },
-      onRunFailed: () => {
-        if (!subscribed) return undefined;
+      onRunFailed: ({ input }: { input?: { runId: string } } = {}) => {
+        if (
+          !subscribed ||
+          (input &&
+            (stoppedRunsRef.current.has(input.runId) ||
+              activeRunRef.current?.runId !== input.runId))
+        )
+          return undefined;
         setRunHasEnded(true);
         setExecutionFailed(true);
         setIsThinking(false);
         setIsUrlAutoAsking(false);
         return undefined;
       },
-      onToolCallStartEvent: ({ event }: { event: any }) => {
-        if (!subscribed) return undefined;
+      onToolCallStartEvent: ({
+        event,
+        input,
+      }: {
+        event: any;
+        input?: { runId: string };
+      }) => {
+        if (
+          !subscribed ||
+          (input &&
+            (stoppedRunsRef.current.has(input.runId) ||
+              activeRunRef.current?.runId !== input.runId))
+        )
+          return undefined;
         handleToolCallStart(event);
         return undefined;
       },
-      onActivitySnapshotEvent: ({ event }: { event: any }) => {
-        if (!subscribed) return undefined;
+      onActivitySnapshotEvent: ({
+        event,
+        input,
+      }: {
+        event: any;
+        input?: { runId: string };
+      }) => {
+        if (
+          !subscribed ||
+          (input &&
+            (stoppedRunsRef.current.has(input.runId) ||
+              activeRunRef.current?.runId !== input.runId))
+        )
+          return undefined;
         handleActivitySnapshot(event);
         return undefined;
       },
-      onEvent: ({ event }) => {
+      onEvent: ({
+        event,
+        input,
+      }: {
+        event: any;
+        input?: { runId: string; threadId: string };
+      }) => {
         if (!subscribed) return undefined;
+        const runId = input?.runId || event.runId || event.run_id;
+        if (
+          runId &&
+          (stoppedRunsRef.current.has(runId) ||
+            (input &&
+              activeRunRef.current &&
+              activeRunRef.current.runId !== runId))
+        ) {
+          return { stopPropagation: true };
+        }
+        if (event.type === "RUN_STARTED" && runId) {
+          activeRunRef.current = {
+            runId,
+            threadId: input?.threadId || activeThreadId || agent.agent.threadId,
+          };
+        }
         const stats = ensureTimingStats(event);
         stats.firstEventAtMs ??= performance.now();
         stats.runId = stats.runId || event.runId || event.run_id;
@@ -633,23 +724,72 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   ]);
 
   const stopCurrentRun = useCallback(async () => {
+    const stoppedRun = activeRunRef.current;
+    const stoppedUserId = agent.agent.messages.findLast(
+      (message) => message.role === "user",
+    )?.id;
+    let finishStop!: () => void;
+    const stopping = new Promise<void>((resolve) => {
+      finishStop = resolve;
+    });
+    pendingStopRef.current = stopping;
+    let backendStop: Promise<unknown> | undefined;
+    if (stoppedRun) {
+      stoppedRunsRef.current.add(stoppedRun.runId);
+      backendStop = getClientApi()
+        .http.post(
+          `/${encodeURIComponent(slug || "")}/chat/threads/${encodeURIComponent(stoppedRun.threadId)}/stop`,
+          { run_id: stoppedRun.runId },
+          {
+            headers: isGuest
+              ? {
+                  Authorization: undefined,
+                  ...(visitorId ? { "X-Visitor-ID": visitorId } : {}),
+                }
+              : undefined,
+          },
+        )
+        .catch((error) => {
+          console.error("Stopping the backend run failed", error);
+        });
+    }
     pendingLaunchRef.current = null;
     setRunHasEnded(true);
     setExecutionStopped(true);
     setIsThinking(false);
     setIsUrlAutoAsking(false);
     try {
-      copilotkit.stopAgent({ agent: agent.agent });
+      agent.agent.abortRun();
     } catch (error) {
       console.error("Stopping the agent failed", error);
     }
     try {
       // Server-side stop support must not keep the local stream alive.
       await agent.agent.detachActiveRun();
+      // Remove this turn's unfinished tool calls and partial answer from SDK memory.
+      // Otherwise they can reappear in snapshots or keep a tool spinner running.
+      const currentMessages = agent.agent.messages;
+      const stoppedUserIndex = currentMessages.findIndex(
+        (message) => message.id === stoppedUserId,
+      );
+      if (stoppedUserIndex >= 0) {
+        const nextUserIndex = currentMessages.findIndex(
+          (message, index) =>
+            index > stoppedUserIndex && message.role === "user",
+        );
+        agent.agent.setMessages([
+          ...currentMessages.slice(0, stoppedUserIndex + 1),
+          ...(nextUserIndex >= 0 ? currentMessages.slice(nextUserIndex) : []),
+        ]);
+      }
+      setStreamingActivityMessages([]);
     } catch (error) {
       console.error("Detaching the stopped chat stream failed", error);
     }
-  }, [agent.agent, copilotkit, setIsThinking]);
+    await backendStop;
+    finishStop();
+    if (pendingStopRef.current === stopping) pendingStopRef.current = null;
+  }, [agent.agent, setIsThinking, slug, isGuest, visitorId]);
 
   useEffect(() => {
     if (activeThreadId) {

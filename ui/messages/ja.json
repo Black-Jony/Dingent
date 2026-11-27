@@ -576,6 +576,9 @@
     "learnMore": "詳細を見る"
   },
   "Renderer": {
+    "gwhScriptDescription": "現在の検索条件で10件ずつ取得し、最大10万件のDownload列の全ファイルを保存します。Assembly名のフォルダーにまとめてZIPを作成します。失敗は再試行せずIDを記録し、ページ取得に失敗した場合は終了します。",
+    "gwhScriptCurlHelp": "Bash、Python 3、curlが必要です。curlで転送し、Python標準ライブラリでページ取得、HTMLリンク解析、進捗表示、ZIP作成を行います。Bashに貼り付けるか保存してbashで実行してください。",
+    "scriptTitle": "ダウンロードスクリプト",
     "componentError": "コンポーネント描画エラー",
     "error": "エラー",
     "noColumns": "利用可能なデータ列がありません。",
@@ -615,7 +618,17 @@
     "downloadClear": "選択を解除",
     "downloadSelectPage": "現在のページを選択",
     "downloadSelectRecord": "{accession} を選択",
-    "downloadSelectFirst": "ダウンロードするデータを先に選択してください。"
+    "downloadSelectFirst": "ダウンロードするデータを先に選択してください。",
+    "scriptDescription": "10件ずつ最大10万件を取得します。失敗したファイルは再試行せず番号を記録します。ページ取得失敗時は停止します。フォルダーとZIPを保存します。",
+    "scriptLanguage": "スクリプト形式",
+    "scriptCopied": "コピー済み",
+    "scriptSave": "スクリプトを保存",
+    "scriptPythonHelp": "Python 3 が必要です。Bashに貼り付けるか .py をPythonで実行してください。truststoreでシステム証明書を利用できます。進捗とZIPのパスは端末に表示されます。",
+    "scriptCurlHelp": "Bash 4+、curl、jq、zip が必要です。Bashに貼り付けるか保存してbashで実行してください。進捗とZIPのパスは端末に表示されます。",
+    "scriptCopyFailed": "コピーできません。手動でコピーしてください。",
+    "scriptPreview": "スクリプトのプレビュー",
+    "queryNoMatches": "この検索条件に一致するレコードはありません。",
+    "queryConditions": "検索条件"
   },
   "Workspace": {
     "select": "ワークスペースを選択",

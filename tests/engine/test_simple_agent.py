@@ -135,7 +135,7 @@ async def test_ding_middleware_enriches_generic_protocol_for_model_and_display()
     messages = result.update["messages"]
     assert "Structured result:" in messages[0].content
     assert "hg38:avsnp150" in messages[0].content
-    rendered = json.dumps(messages[1].content, ensure_ascii=False)
+    rendered = json.dumps(messages[0].artifact["displays"], ensure_ascii=False)
     assert "Databases" in rendered
     assert "hg19:avsnp150" in rendered
 
@@ -251,10 +251,10 @@ async def test_ding_middleware_awrap_tool_call_with_tool_message():
     assert len(messages) >= 1
     # First message should be ToolMessage with modified content
     assert isinstance(messages[0], ToolMessage)
-    assert messages[0].content == "Here is the table"
+    assert json.loads(messages[0].content)["summary"] == "Here is the table"
     assert messages[0].tool_call_id == "call_123"
-    assert messages[1].id == "call_123:activity"
-    assert messages[1].type == "activity"
+    assert len(messages) == 1
+    assert messages[0].artifact["type"] == "query-result"
 
 
 @pytest.mark.asyncio
@@ -280,9 +280,9 @@ async def test_ding_middleware_turns_plain_structured_content_into_a_table():
 
     assert isinstance(result, Command)
     messages = result.update["messages"]
-    assert len(messages) == 2
-    assert messages[1].type == "activity"
-    activity_content = messages[1].content[0]
+    assert len(messages) == 1
+    assert messages[0].artifact["type"] == "query-result"
+    activity_content = messages[0].artifact["displays"][0]
     assert activity_content["a2ui_operations"]
     rendered_operations = json.dumps(activity_content["a2ui_operations"], ensure_ascii=False)
     assert "Property" in rendered_operations
@@ -327,8 +327,8 @@ async def test_ding_middleware_preserves_legacy_plugin_display_protocol():
 
     assert isinstance(result, Command)
     messages = result.update["messages"]
-    assert messages[0].content == "AlphaFold result"
-    assert messages[1].content == [legacy_display]
+    assert json.loads(messages[0].content)["summary"] == "AlphaFold result"
+    assert messages[0].artifact["displays"] == [legacy_display]
 
 
 @pytest.mark.asyncio
@@ -366,11 +366,11 @@ async def test_ding_middleware_parses_legacy_display_from_json_content():
 
     assert isinstance(result, Command)
     messages = result.update["messages"]
-    assert len(messages) == 2
-    assert messages[0].content == "Found 8 GWAS associations."
-    assert messages[0].artifact == legacy_display
-    assert messages[1].id == "call_gwas:activity"
-    assert messages[1].content == [legacy_display]
+    assert len(messages) == 1
+    assert json.loads(messages[0].content)["summary"] == "Found 8 GWAS associations."
+    assert messages[0].artifact["displays"] == [legacy_display]
+    assert messages[0].artifact["query"]["trait_name"] == "plant height"
+    assert messages[0].artifact["displays"] == [legacy_display]
 
 
 @pytest.mark.asyncio
@@ -401,8 +401,8 @@ async def test_ding_middleware_parses_legacy_display_from_text_content_block():
     result = await middleware.awrap_tool_call(MockRequest(), mock_handler)
 
     messages = result.update["messages"]
-    assert messages[0].content == "Model result"
-    assert messages[1].content == [display]
+    assert json.loads(messages[0].content)["summary"] == "Model result"
+    assert messages[0].artifact["displays"] == [display]
 
 
 @pytest.mark.asyncio

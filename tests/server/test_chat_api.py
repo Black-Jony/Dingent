@@ -49,6 +49,20 @@ def test_list_threads_guest_without_visitor_id_returns_empty(client: TestClient,
     assert resp.json() == []
 
 
+def test_stop_run_checks_thread_ownership(client: TestClient, session, mocker):
+    ws = _create_workspace(session=session, slug="ws-stop", allow_guest_access=True)
+    visitor = str(uuid.uuid4())
+    conversation = _create_conversation(session=session, workspace_id=ws.id, title="Stopped", visitor_id=visitor)
+    cancel = mocker.patch("dingent.server.api.routers.frontend.threads.chat_runs.stop", new_callable=mocker.AsyncMock)
+    url = f"/api/v1/{ws.slug}/chat/threads/{conversation.id}/stop"
+    response = client.post(url, json={"run_id": "old"}, headers={"X-Visitor-ID": visitor})
+    assert response.status_code == 200
+    cancel.assert_awaited_once_with(str(conversation.id), "old")
+    response = client.post(url, json={"run_id": "new"}, headers={"X-Visitor-ID": str(uuid.uuid4())})
+    assert response.status_code == 403
+    assert cancel.await_count == 1
+
+
 def test_list_threads_guest_with_invalid_visitor_id_returns_empty(client: TestClient, session):
     _create_workspace(session=session, slug="ws-guest-off", allow_guest_access=True)
 
@@ -382,6 +396,8 @@ def test_run_streams_activity_snapshot_events_for_frontend_a2ui_components(clien
     thread_id = str(uuid.uuid4())
     visitor_id = str(uuid.uuid4())
 
+    monkeypatch.setattr("dingent.engine.agents.query_presentation.uuid4", lambda: "query-fixed")
+
     @tool
     def table_tool() -> ToolMessage:
         """Return table data for the frontend activity surface."""
@@ -399,6 +415,7 @@ def test_run_streams_activity_snapshot_events_for_frontend_a2ui_components(clien
     llm = FakeMessagesListChatModelWithTools(
         responses=[
             AIMessage(content="", tool_calls=[{"name": "table_tool", "args": {}, "id": "call_table"}]),
+            AIMessage(content="", tool_calls=[{"name": "show_query_results", "args": {"query_ids": ["query-fixed"]}, "id": "publish"}]),
             AIMessage(content="Done"),
         ]
     )
@@ -449,7 +466,9 @@ def test_run_streams_activity_snapshot_events_for_frontend_a2ui_components(clien
 
 
 @pytest.mark.asyncio
-async def test_activity_snapshot_streams_before_tool_step_finishes():
+async def test_activity_snapshot_streams_before_tool_step_finishes(monkeypatch):
+    monkeypatch.setattr("dingent.engine.agents.query_presentation.uuid4", lambda: "query-fixed")
+
     @tool
     def table_tool() -> ToolMessage:
         """Return table data for the frontend activity surface."""
@@ -467,6 +486,7 @@ async def test_activity_snapshot_streams_before_tool_step_finishes():
     llm = FakeMessagesListChatModelWithTools(
         responses=[
             AIMessage(content="", tool_calls=[{"name": "table_tool", "args": {}, "id": "call_table"}]),
+            AIMessage(content="", tool_calls=[{"name": "show_query_results", "args": {"query_ids": ["query-fixed"]}, "id": "publish"}]),
             AIMessage(content="Done"),
         ]
     )
@@ -491,7 +511,8 @@ async def test_activity_snapshot_streams_before_tool_step_finishes():
     next_step_finished_index = event_types.index(EventType.STEP_FINISHED, tool_result_index)
 
     assert activity_index > tool_result_index
-    assert activity_index < next_step_finished_index
+    assert activity_index > next_step_finished_index  # Query completion no longer publishes a table.
+    assert any(getattr(event, "tool_call_name", None) == "show_query_results" for event in events)
 
 
 def test_connect_streams_thread_snapshot_events_without_model_or_plugins(client: TestClient, session, mocker):
