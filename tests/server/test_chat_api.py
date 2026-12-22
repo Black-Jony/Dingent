@@ -466,12 +466,17 @@ def test_run_streams_activity_snapshot_events_for_frontend_a2ui_components(clien
 
 
 @pytest.mark.asyncio
-async def test_activity_snapshot_streams_before_tool_step_finishes(monkeypatch):
+@pytest.mark.parametrize("automatic", [False, True])
+async def test_activity_snapshot_streams_before_tool_step_finishes(monkeypatch, automatic):
     monkeypatch.setattr("dingent.engine.agents.query_presentation.uuid4", lambda: "query-fixed")
+    name = "search_genbase" if automatic else "table_tool"
 
-    @tool
+    @tool(name)
     def table_tool() -> ToolMessage:
         """Return table data for the frontend activity surface."""
+        if automatic:
+            result = {"source": "GenBase", "term": "Equus asinus[Organism]", "data_type": "Nucleotide", "total": 473, "page": 1, "items": [{"accession": "A.1"}]}
+            return ToolMessage(content="query complete", tool_call_id="call_table", artifact={"structured_content": {"data": result}})
         return ToolMessage(
             content="table ready",
             tool_call_id="call_table",
@@ -483,13 +488,11 @@ async def test_activity_snapshot_streams_before_tool_step_finishes(monkeypatch):
             },
         )
 
-    llm = FakeMessagesListChatModelWithTools(
-        responses=[
-            AIMessage(content="", tool_calls=[{"name": "table_tool", "args": {}, "id": "call_table"}]),
-            AIMessage(content="", tool_calls=[{"name": "show_query_results", "args": {"query_ids": ["query-fixed"]}, "id": "publish"}]),
-            AIMessage(content="Done"),
-        ]
-    )
+    responses = [AIMessage(content="", tool_calls=[{"name": name, "args": {}, "id": "call_table"}])]
+    if not automatic:
+        responses.append(AIMessage(content="", tool_calls=[{"name": "show_query_results", "args": {"query_ids": ["query-fixed"]}, "id": "publish"}]))
+    responses.append(AIMessage(content="473" if automatic else "Done"))
+    llm = FakeMessagesListChatModelWithTools(responses=responses)
     agent_graph = build_simple_react_agent("agent", llm, tools=[table_tool], system_prompt="You are Agent")
     graph = create_swarm(agents=[agent_graph], state_schema=MainState, default_active_agent="agent", context_schema=dict).compile(checkpointer=InMemorySaver())
     agent = DingLangGraphAGUIAgent(name="test", graph=graph)
@@ -498,7 +501,7 @@ async def test_activity_snapshot_streams_before_tool_step_finishes(monkeypatch):
         threadId=str(uuid.uuid4()),
         runId="run-1",
         state={},
-        messages=[{"id": "m1", "role": "user", "content": "show table"}],
+        messages=[{"id": "m1", "role": "user", "content": "帮我查询下驴的核酸序列数据有多少条" if automatic else "show table"}],
         tools=[],
         context=[],
         forwardedProps={},
@@ -511,8 +514,13 @@ async def test_activity_snapshot_streams_before_tool_step_finishes(monkeypatch):
     next_step_finished_index = event_types.index(EventType.STEP_FINISHED, tool_result_index)
 
     assert activity_index > tool_result_index
-    assert activity_index > next_step_finished_index  # Query completion no longer publishes a table.
-    assert any(getattr(event, "tool_call_name", None) == "show_query_results" for event in events)
+    assert event_types.count(EventType.ACTIVITY_SNAPSHOT) == 1
+    assert any(getattr(event, "tool_call_name", None) == "show_query_results" for event in events) == (not automatic)
+    if automatic:
+        assert events[activity_index].content["type"] == "genbase-search"
+        assert events[activity_index].content["result"]["total"] == 473
+    else:
+        assert activity_index > next_step_finished_index
 
 
 def test_connect_streams_thread_snapshot_events_without_model_or_plugins(client: TestClient, session, mocker):

@@ -49,7 +49,7 @@ async def publish(messages: list[Any], ids: list[str]) -> list[Any]:
 
 
 @pytest.mark.asyncio
-async def test_count_query_never_emits_a_display_even_with_legacy_plugin_artifact() -> None:
+async def test_count_query_publishes_the_genbase_list_instead_of_the_legacy_display() -> None:
     query = query_message()
     payload = {"data": query.artifact["result"], "query_id": "q1", "display": [{"type": "table", "rows": []}]}
     request = cast(ToolCallRequest, SimpleNamespace(tool=SimpleNamespace(name="plugin_search_genbase"), tool_call={"id": "search", "args": {}}, state={"messages": []}))
@@ -60,13 +60,16 @@ async def test_count_query_never_emits_a_display_even_with_legacy_plugin_artifac
     result = await DingMiddleware().awrap_tool_call(request, handler)
     assert isinstance(result, Command)
     outputs = result.update["messages"]
-    assert len(outputs) == 1
+    assert len(outputs) == 2
     assert isinstance(outputs[0], ToolMessage)
     summary = json.loads(outputs[0].content)
     assert summary["total"] == 473
     assert summary["query_id"] == "q1"
     assert "items" not in summary
+    assert summary["first_page_summaries"][0]["record_count"] == 1
     assert outputs[0].artifact["result"] == payload["data"]
+    assert outputs[1].content[0]["type"] == "genbase-search"
+    assert outputs[1].content[0]["result"] == payload["data"]
 
 
 @pytest.mark.asyncio
@@ -84,11 +87,15 @@ async def test_different_standalone_filters_have_distinct_publication_queries() 
 
         result = await DingMiddleware().awrap_tool_call(request, handler)
         assert isinstance(result, Command)
-        message = result.update["messages"][0]
+        message, activity = result.update["messages"]
         assert message.artifact["query"]["filters"] == {"dataSource": source}
+        assert activity.content[0]["result"]["filters"] == {"dataSource": source}
         messages.append(message)
     outputs = await publish(messages, ["genbase", "refseq"])
-    assert json.loads(outputs[0].content)["tables_published"] == 2
+    assert len(outputs) == 1
+    summary = json.loads(outputs[0].content)
+    assert summary["tables_published"] == 0
+    assert summary["already_published"] == ["genbase", "refseq"]
 
 
 @pytest.mark.asyncio
@@ -139,18 +146,20 @@ class ToolCallingModel(FakeMessagesListChatModel):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("table_requested", [False, True])
-async def test_graph_count_only_vs_explicit_result_publication(table_requested: bool) -> None:
+@pytest.mark.parametrize("total", [0, 473])
+async def test_genbase_graph_publishes_each_result_once(table_requested: bool, total: int) -> None:
     @tool
     def search_genbase() -> str:
         """Return a test GenBase query without a display."""
-        return json.dumps({"query_id": "q1", "data": query_message().artifact["result"], "model_text": "query done"})
+        return json.dumps({"query_id": "q1", "data": query_message(term="Equus asinus[Organism]", total=total).artifact["result"], "model_text": "query done"})
 
     responses = [AIMessage("", tool_calls=[{"name": "search_genbase", "args": {}, "id": "search"}])]
     if table_requested:
         responses.append(AIMessage("", tool_calls=[{"name": "show_query_results", "args": {"query_ids": ["q1"]}, "id": "publish"}]))
-    responses.append(AIMessage("Found matching records." if table_requested else "473"))
+    responses.append(AIMessage(f"Found {total} records." if table_requested else str(total)))
     graph = build_simple_react_agent("genbase_test", ToolCallingModel(responses=responses), [search_genbase])
-    output = await graph.ainvoke({"messages": [HumanMessage("show records" if table_requested else "how many? only the number")]})
+    output = await graph.ainvoke({"messages": [HumanMessage("查询驴的核酸序列" if table_requested else "帮我查询下驴的核酸序列数据有多少条")]})
     activities = [message for message in output["messages"] if message.type == "activity"]
-    assert len(activities) == int(table_requested)
+    assert len(activities) == 1
+    assert activities[0].content[0]["result"]["total"] == total
     assert output["messages"][-1].content == responses[-1].content

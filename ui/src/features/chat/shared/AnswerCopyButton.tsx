@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Message } from "@ag-ui/core";
 import type { ReactCustomMessageRenderer } from "@copilotkit/react-core/v2";
 import { Check, Copy } from "lucide-react";
@@ -17,6 +24,10 @@ import { buildAnswerCopyText } from "./answer-copy";
 export const AnswerCopyContext = createContext<ReadonlyMap<
   string,
   Message[]
+> | null>(null);
+export const AnswerFooterContext = createContext<ReadonlyMap<
+  string,
+  ReactNode
 > | null>(null);
 
 function AnswerCopyButton({
@@ -97,14 +108,21 @@ function AnswerCopyButton({
 export const answerCopyRenderer: ReactCustomMessageRenderer = {
   render: function AnswerCopyFooter({ message, position }) {
     const targets = useContext(AnswerCopyContext);
-    const messages =
-      position === "after" ? targets?.get(message.id) : undefined;
-    return messages ? (
-      <AnswerCopyButton
-        key={message.id}
-        messages={messages}
-        wide={message.role === "activity"}
-      />
-    ) : null;
+    const footers = useContext(AnswerFooterContext);
+    if (position !== "after") return null;
+    const messages = targets?.get(message.id);
+    const footer = footers?.get(message.id);
+    if (!messages && !footer) return null;
+    return (
+      <>
+        {messages && (
+          <AnswerCopyButton
+            messages={messages}
+            wide={message.role === "activity"}
+          />
+        )}
+        {footer}
+      </>
+    );
   },
 };

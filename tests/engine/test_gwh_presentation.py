@@ -30,27 +30,27 @@ class ToolCallingModel(FakeMessagesListChatModel):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("show", [False, True])
-async def test_count_only_and_explicit_publication(show: bool, mocker: MockerFixture) -> None:
+@pytest.mark.parametrize("total", [0, 23143])
+async def test_gwh_graph_publishes_each_result_once(show: bool, total: int, mocker: MockerFixture) -> None:
     @tool
     def search_gwh_assemblies() -> str:
         """Query GWH assemblies."""
-        return json.dumps({"totalHits": 23143, "page": 1, "length": 1, "data": [{"title": "assembly", "attrs": {"accession": "A.1"}}]})
+        return json.dumps({"totalHits": total, "page": 1, "length": 1, "data": [{"title": "assembly", "attrs": {"accession": "A.1"}}] if total else []})
 
     # Use a fixed identifier so the simulated model can select the query.
 
     responses = [AIMessage("", tool_calls=[{"id": "query", "name": "search_gwh_assemblies", "args": {}}])]
     if show:
         responses.append(AIMessage("", tool_calls=[{"id": "publish", "name": "show_query_results", "args": {"query_ids": ["fixed"]}}]))
-    responses.append(AIMessage("records" if show else "23143"))
+    responses.append(AIMessage(f"Found {total} records." if show else str(total)))
 
     mocker.patch("dingent.engine.agents.query_presentation.uuid4", return_value="fixed")
     graph = build_simple_react_agent("gwh", ToolCallingModel(responses=responses), [search_gwh_assemblies])
     result = await graph.ainvoke({"messages": [HumanMessage("list records" if show else "count only")]})
     activities = [message for message in result["messages"] if message.type == "activity"]
-    assert len(activities) == int(show)
-    assert result["messages"][-1].content == ("records" if show else "23143")
-    if show:
-        assert activities[0].content[0]["result"]["totalHits"] == 23143
+    assert len(activities) == 1
+    assert activities[0].content[0]["result"]["totalHits"] == total
+    assert result["messages"][-1].content == responses[-1].content
 
 
 @pytest.mark.asyncio

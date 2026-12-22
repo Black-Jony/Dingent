@@ -237,7 +237,7 @@
       "callDetails": "{count} calls"
     },
     "copilot": {
-      "placeholder": "Type a message...",
+      "placeholder": "Enter a biological data query or ask a question…",
       "transcribe": "Transcribe",
       "cancel": "Cancel",
       "finish": "Finish",
@@ -245,6 +245,7 @@
       "tools": "Tools",
       "copy": "Copy",
       "copied": "Copied",
+      "followUpFallback": "Can you summarize your answer to “{question}” in one sentence?",
       "goodResponse": "Good response",
       "badResponse": "Bad response",
       "readAloud": "Read aloud",
@@ -604,6 +605,7 @@
     "paginationGoTo": "Go to",
     "paginationPageUnit": "page",
     "paginationPageSize": "{size} / page",
+    "gwhCurrentPageDistribution": "Current page distribution",
     "queryRouteUnavailable": "The query endpoint is unavailable. Restart the backend to load the updated routes.",
     "queryFailed": "Could not load this page. Please retry.",
     "downloadFiles": "Download files",

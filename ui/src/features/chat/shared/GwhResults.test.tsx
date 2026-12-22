@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GwhResults, type GwhDisplay } from "./GwhResults";
 const post = vi.fn();
@@ -23,7 +29,16 @@ const content: GwhDisplay = {
     totalHits: 11,
     length: 10,
     page: 1,
-    data: [{ title: "first", attrs: { accession: "first.1" } }],
+    data: [
+      {
+        title: "first",
+        attrs: {
+          accession: "first.1",
+          genome_representation: "Full Genome",
+          assembly_level: "Complete genome",
+        },
+      },
+    ],
   },
 };
 describe("GWH pagination", () => {
@@ -56,34 +71,121 @@ describe("GWH pagination", () => {
     );
   });
 
-  it("preserves filters, changes pages and resets the page when resizing", async () => {
+  it("preserves filters and refreshes both distributions when paging or resizing", async () => {
+    const second = {
+      title: "second",
+      attrs: {
+        accession: "second.1",
+        genome_representation: "Partial Genome",
+        assembly_level: "Draft genome in contig level",
+      },
+    };
     post
+      .mockResolvedValueOnce({
+        data: { ...content.result, page: 2, data: [second] },
+      })
       .mockResolvedValueOnce({
         data: {
           ...content.result,
-          page: 2,
-          data: [{ title: "second", attrs: { accession: "second.1" } }],
+          length: 50,
+          data: [
+            ...content.result.data,
+            second,
+            { title: "third", attrs: { genome_representation: "Full Genome" } },
+          ],
         },
-      })
-      .mockResolvedValueOnce({ data: { ...content.result, length: 20 } });
+      });
     render(<GwhResults content={content} />);
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const top = within(screen.getByTestId("results-pagination-top"));
+    const bottom = within(screen.getByTestId("results-pagination-bottom"));
+    await vi.dynamicImportSettled();
+    await screen.findByText("Current page distribution");
+    const genome = within(
+      screen
+        .getByText("Genome representation", { selector: "figcaption" })
+        .closest("figure")!,
+    );
+    const assembly = within(
+      screen
+        .getByText("Assembly level", { selector: "figcaption" })
+        .closest("figure")!,
+    );
+    expect(genome.getByRole("listitem")).toHaveTextContent(
+      "Full Genome1 · 100%",
+    );
+    expect(assembly.getByRole("listitem")).toHaveTextContent(
+      "Complete genome1 · 100%",
+    );
+
+    fireEvent.click(top.getByRole("button", { name: "Next" }));
     await screen.findByText(/second.1/);
+    expect(genome.getByRole("listitem")).toHaveTextContent(
+      "Partial Genome1 · 100%",
+    );
+    expect(assembly.getByRole("listitem")).toHaveTextContent(
+      "Draft genome in contig level1 · 100%",
+    );
     expect(post.mock.calls[0][1]).toEqual({
       species: "Animals",
       source: "NCBI",
       page: 2,
       length: 10,
     });
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "20" } });
+    for (const pagination of [top, bottom]) {
+      expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
+      expect(
+        pagination.getByRole("button", { name: "Page 2 of 2" }),
+      ).toHaveAttribute("aria-current", "page");
+    }
+    fireEvent.change(bottom.getByRole("combobox"), { target: { value: "50" } });
     await screen.findByText(/first.1/);
+    expect(top.getByRole("combobox")).toHaveValue("50");
+    expect(bottom.getByRole("combobox")).toHaveValue("50");
+    expect(genome.getByText("Full Genome").closest("li")).toHaveTextContent(
+      "2 · 66.7%",
+    );
+    expect(genome.getByText("Partial Genome").closest("li")).toHaveTextContent(
+      "1 · 33.3%",
+    );
+    expect(assembly.getAllByText("1 · 33.3%")).toHaveLength(3);
+    expect(assembly.getByText("-")).toBeVisible();
     expect(post.mock.calls[1][1]).toEqual({
       species: "Animals",
       source: "NCBI",
       page: 1,
-      length: 20,
+      length: 50,
     });
+  });
+
+  it("reloads a stored one-row page with a supported page size", async () => {
+    post.mockReset();
+    post.mockResolvedValueOnce({ data: content.result });
+    render(
+      <GwhResults
+        content={{
+          ...content,
+          result: { ...content.result, page: 2, length: 1, data: [] },
+        }}
+      />,
+    );
+
+    await screen.findByText(/first.1/);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.lastCall?.[1]).toEqual({
+      ...content.query,
+      page: 1,
+      length: 10,
+    });
+    const selectors = screen.getAllByRole<HTMLSelectElement>("combobox");
+    expect(selectors).toHaveLength(2);
+    for (const selector of selectors) {
+      expect(Array.from(selector.options, (option) => option.value)).toEqual([
+        "10",
+        "50",
+        "100",
+      ]);
+      expect(selector).toHaveValue("10");
+    }
   });
 
   it("downloads selections across pages directly as one ZIP, without a format dropdown", async () => {
@@ -136,7 +238,12 @@ describe("GWH pagination", () => {
       ).toBeInTheDocument();
       expect(post).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("checkbox", { name: "Select first" }));
-      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      fireEvent.click(
+        within(screen.getByTestId("results-pagination-bottom")).getByRole(
+          "button",
+          { name: "Next" },
+        ),
+      );
       await screen.findByRole("checkbox", { name: "Select second" });
       fireEvent.click(
         screen.getByRole("checkbox", { name: "Select current page" }),
@@ -161,7 +268,7 @@ describe("GWH pagination", () => {
         "/lab/gwh/download/gwh-job/file",
         expect.objectContaining({ responseType: "blob" }),
       );
-      expect(screen.getAllByRole("combobox")).toHaveLength(1); // Only the existing page-size selector.
+      expect(screen.getAllByRole("combobox")).toHaveLength(2); // The top and bottom page-size selectors.
       fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
       expect(
         screen.getByRole("checkbox", { name: "Select second" }),

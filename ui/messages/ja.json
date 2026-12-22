@@ -237,7 +237,7 @@
       "callDetails": "{count} 回の呼び出し"
     },
     "copilot": {
-      "placeholder": "メッセージを入力...",
+      "placeholder": "調べたい生物データや質問を入力…",
       "transcribe": "音声入力",
       "cancel": "キャンセル",
       "finish": "完了",
@@ -245,6 +245,7 @@
       "tools": "ツール",
       "copy": "コピー",
       "copied": "コピーしました",
+      "followUpFallback": "「{question}」への回答を一文でまとめてもらえますか？",
       "goodResponse": "良い回答",
       "badResponse": "良くない回答",
       "readAloud": "読み上げ",
@@ -604,6 +605,7 @@
     "paginationGoTo": "移動先",
     "paginationPageUnit": "ページ",
     "paginationPageSize": "{size}件/ページ",
+    "gwhCurrentPageDistribution": "現在のページの内訳",
     "queryRouteUnavailable": "検索 API が利用できません。バックエンドを再起動して再試行してください。",
     "queryFailed": "ページを読み込めませんでした。再試行してください。",
     "downloadFiles": "ファイルをダウンロード",

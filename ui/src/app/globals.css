@@ -124,6 +124,10 @@
   }
 }
 
+:root:not(.dark) [data-slot="sidebar"]:has([data-chat-history-sidebar]) {
+  --sidebar: #f9f9f9;
+}
+
 body:has([data-dingent-chat]) [data-copilotkit][data-slot="tooltip-content"],
 body:has([data-dingent-chat])
   [data-copilotkit][data-slot="dropdown-menu-content"],
@@ -161,11 +165,112 @@ html[dir="rtl"] [data-chat-workspace] > [data-analysis-column] {
   min-width: 0;
 }
 
-[data-dingent-chat] [data-testid="copilot-scroll-content"] > div {
+[data-dingent-chat] {
+  container-type: inline-size;
+  --chat-gutter: clamp(1rem, (100cqi - 48rem) / 2, 150px);
+  --chat-column-width: calc(100cqi - 2 * var(--chat-gutter));
+}
+
+[data-dingent-chat] [data-testid="copilot-scroll-content"] > div,
+[data-dingent-chat] div:has(> .copilotKitInput),
+[data-dingent-chat] [data-testid="copilot-input-overlay"] > div:has(> [data-testid="copilot-attachment-queue"]),
+[data-dingent-chat] [data-testid="copilot-welcome-screen"] > div {
   box-sizing: border-box;
-  width: 100%;
-  max-width: 72rem;
-  padding-inline: clamp(1rem, 3vw, 2.5rem);
+  inline-size: var(--chat-column-width);
+  max-inline-size: none;
+}
+
+[data-dingent-chat] div:has(> .copilotKitInput) {
+  padding-inline: 0;
+}
+
+/* Anchor to the chat pane even when the scroll area reserves a scrollbar. */
+[data-dingent-chat] [data-testid="copilot-scroll-content"] > div {
+  margin-inline: var(--chat-gutter) 0;
+}
+
+[data-dingent-chat] .copilotKitInput {
+  --composer-accent: #3659bd;
+  --composer-accent-text: #fff;
+  --composer-focus-border: linear-gradient(115deg, #a4bcf2 0%, #779ce8 48%, #95bae9 100%);
+  --composer-focus-glow: rgb(84 139 231 / 18%);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background-color: var(--card);
+  box-shadow: 0 4px 16px -8px rgb(15 23 42 / 25%);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dark [data-dingent-chat] .copilotKitInput {
+  --composer-accent: #a3b5fc;
+  --composer-accent-text: #17234b;
+  --composer-focus-border: linear-gradient(115deg, #627aa9 0%, #8aa4e9 48%, #6689b2 100%);
+  --composer-focus-glow: rgb(108 148 240 / 20%);
+}
+
+[data-dingent-chat] .copilotKitInput:focus-within {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    var(--composer-focus-border) border-box;
+  box-shadow: 0 5px 22px var(--composer-focus-glow);
+}
+
+@media (forced-colors: active) {
+  [data-dingent-chat] .copilotKitInput:focus-within {
+    border-color: Highlight;
+  }
+}
+
+[data-dingent-chat] .copilotKitInput > [data-layout] {
+  grid-template-rows: auto auto;
+  gap: 0.375rem 0.5rem;
+  padding: 0.625rem;
+}
+
+/* Keep the SDK's editor, attachment menu and actions in a steady two-row layout. */
+[data-dingent-chat] .copilotKitInput > [data-layout] > :nth-child(2) {
+  grid-area: 1 / 1 / 2 / -1;
+  min-height: 2.75rem;
+}
+
+[data-dingent-chat] .copilotKitInput > [data-layout] > :is(:first-child, :last-child) {
+  grid-row-start: 2;
+}
+
+[data-dingent-chat] .copilotKitInput textarea {
+  padding: 0.5rem 0.5rem 0.375rem;
+  color: var(--foreground);
+}
+
+[data-dingent-chat] .copilotKitInput textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+[data-dingent-chat] .copilotKitInput [data-testid="copilot-add-menu-button"],
+[data-dingent-chat] .copilotKitInput div:has(> [data-testid="copilot-send-button"]) {
+  margin-inline: 0;
+}
+
+[data-dingent-chat] .copilotKitInput button[data-testid] {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 0.75rem;
+}
+
+[data-dingent-chat] .copilotKitInput [data-testid="copilot-send-button"] {
+  background-color: var(--composer-accent);
+  color: var(--composer-accent-text);
+}
+
+[data-dingent-chat] .copilotKitInput [data-testid="copilot-send-button"]:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--composer-accent) 86%, var(--foreground));
+}
+
+[data-dingent-chat] .copilotKitInput [data-testid="copilot-send-button"]:disabled {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 [data-dingent-chat],
@@ -178,23 +283,40 @@ html[dir="rtl"] [data-chat-workspace] > [data-analysis-column] {
   [data-dingent-chat] {
     overflow-x: hidden;
   }
-
-  [data-dingent-chat] [data-testid="copilot-scroll-content"] > div {
-    padding-inline: 1rem;
-  }
 }
 
-/* Progress rows share the answer column in flat and virtual message lists. */
+/* Replies and their controls share the same outer gutters as user messages. */
 [data-dingent-chat] .copilotKitAssistantMessage,
 [data-dingent-chat] .copilotKitMessages > .flex.flex-col.gap-2,
-[data-dingent-chat] .copilotKitMessages [data-index] > .flex.flex-col.gap-2 {
+[data-dingent-chat] .copilotKitMessages [data-index] > .flex.flex-col.gap-2,
+[data-dingent-chat] [data-answer-copy] {
   width: 100%;
-  max-width: 48rem;
-  margin-inline: auto;
+  max-width: 100%;
 }
 
-[data-dingent-chat] .copilotKitAssistantMessage:has([data-analysis-artifact]) {
-  max-width: 72rem;
+[data-dingent-chat] .copilotKitAssistantMessage > .cpk\:prose {
+  line-height: 1.425;
+
+  & :is(p, ul, ol) {
+    margin-block: 0.65em;
+  }
+
+  & li {
+    margin-block: 0.25em;
+    padding-block: 0.125em;
+  }
+
+  & li > p {
+    margin-block: 0.375em;
+  }
+
+  & :is(p, ul, ol, li):first-child {
+    margin-top: 0;
+  }
+
+  & :is(p, ul, ol, li):last-child {
+    margin-bottom: 0;
+  }
 }
 
 [data-dingent-chat] [data-analysis-artifact] {

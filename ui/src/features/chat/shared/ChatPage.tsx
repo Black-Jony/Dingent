@@ -890,7 +890,13 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   const submitStarterQuestion = useCallback(
     async (prompt: string) => {
       const question = prompt.trim();
-      if (!question || !activeThreadId || agent.agent.isRunning) return;
+      if (
+        !question ||
+        !activeThreadId ||
+        agent.agent.isRunning ||
+        pendingLaunchRef.current
+      )
+        return;
       const launchToken = Symbol("starter-question");
       pendingLaunchRef.current = launchToken;
 
@@ -1002,6 +1008,12 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
             {...props}
             isRunning={runIsActive}
             messages={orderedMessages}
+            onFollowUp={(question) =>
+              submitStarterQuestionRef.current(question)
+            }
+            hideCurrentFollowUps={
+              progress.executionFailed || progress.executionStopped
+            }
           />
         </div>
       );

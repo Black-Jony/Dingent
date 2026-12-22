@@ -237,7 +237,7 @@
       "callDetails": "{count, plural, one {# вызов} few {# вызова} many {# вызовов} other {# вызова}}"
     },
     "copilot": {
-      "placeholder": "Введите сообщение...",
+      "placeholder": "Введите запрос по биологическим данным или задайте вопрос…",
       "transcribe": "Расшифровать аудио",
       "cancel": "Отмена",
       "finish": "Финиш",
@@ -245,6 +245,7 @@
       "tools": "Инструменты",
       "copy": "Копировать",
       "copied": "Копировать",
+      "followUpFallback": "Можешь кратко изложить свой ответ на «{question}» в одном предложении?",
       "goodResponse": "Хороший ответ",
       "badResponse": "Плохой ответ",
       "readAloud": "Читать вслух",
@@ -604,6 +605,7 @@
     "paginationGoTo": "Перейти на",
     "paginationPageUnit": "стр.",
     "paginationPageSize": "{size} / стр.",
+    "gwhCurrentPageDistribution": "Распределение на текущей странице",
     "queryRouteUnavailable": "Интерфейс поиска недоступен. Перезапустите сервер для загрузки обновлённых маршрутов.",
     "queryFailed": "Не удалось загрузить страницу. Повторите попытку.",
     "downloadFiles": "Скачать файлы",

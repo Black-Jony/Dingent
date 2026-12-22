@@ -237,7 +237,7 @@
       "callDetails": "{count} llamadas"
     },
     "copilot": {
-      "placeholder": "Escribe un mensaje...",
+      "placeholder": "Consulta datos biológicos o haz una pregunta…",
       "transcribe": "Transcribir",
       "cancel": "Cancelar",
       "finish": "Acabado",
@@ -245,6 +245,7 @@
       "tools": "Herramientas",
       "copy": "Copiado",
       "copied": "Copiado",
+      "followUpFallback": "¿Puedes resumir en una frase tu respuesta a «{question}»?",
       "goodResponse": "Buena respuesta",
       "badResponse": "Mala respuesta",
       "readAloud": "Lea en voz alta",
@@ -604,6 +605,7 @@
     "paginationGoTo": "Ir a",
     "paginationPageUnit": "página",
     "paginationPageSize": "{size} / página",
+    "gwhCurrentPageDistribution": "Distribución de la página actual",
     "queryRouteUnavailable": "El endpoint de consulta no está disponible. Reinicia el servidor para cargar las rutas actualizadas.",
     "queryFailed": "No se pudo cargar esta página. Vuelve a intentarlo.",
     "downloadFiles": "Descargar archivos",

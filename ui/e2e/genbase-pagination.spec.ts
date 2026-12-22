@@ -152,22 +152,26 @@ test("shows GenBase results after execution and paginates without another model 
     ).finishGenBaseRun(),
   );
   const table = page.locator("[data-genbase-results]");
+  const topPagination = table.getByTestId("results-pagination-top");
+  const bottomPagination = table.getByTestId("results-pagination-bottom");
   await expect(table).toHaveCount(1);
   await expect(table.getByText("first.1", { exact: true })).toBeVisible();
   await table
     .getByRole("checkbox", { name: "Select first.1", exact: true })
     .check();
   await expect(
-    table.getByRole("button", { name: "Previous", exact: true }),
+    bottomPagination.getByRole("button", { name: "Previous", exact: true }),
   ).toBeDisabled();
-  await table.getByRole("button", { name: "Page 4 of 4", exact: true }).click();
+  await topPagination
+    .getByRole("button", { name: "Page 4 of 4", exact: true })
+    .click();
   await expect(table.getByText("page-4.1", { exact: true })).toBeVisible();
   await expect(
-    table.getByRole("button", { name: "Page 4 of 4" }),
+    bottomPagination.getByRole("button", { name: "Page 4 of 4" }),
   ).toHaveAttribute("aria-current", "page");
   await expect(table.getByText("first.1", { exact: true })).toHaveCount(0);
   await expect(
-    table.getByRole("button", { name: "Next", exact: true }),
+    topPagination.getByRole("button", { name: "Next", exact: true }),
   ).toBeDisabled();
   await table
     .getByRole("checkbox", { name: "Select page-4.1", exact: true })
@@ -210,12 +214,16 @@ test("shows GenBase results after execution and paginates without another model 
     await page.keyboard.press("Escape");
   }
   expect(downloadRequests).toHaveLength(4);
-  await table.getByRole("button", { name: "Previous", exact: true }).click();
+  await bottomPagination
+    .getByRole("button", { name: "Previous", exact: true })
+    .click();
   await expect(table.getByText("page-3.1", { exact: true })).toBeVisible();
-  await table.getByRole("spinbutton").fill("1");
-  await table.getByRole("spinbutton").press("Enter");
+  await bottomPagination.getByRole("spinbutton").fill("1");
+  await bottomPagination.getByRole("spinbutton").press("Enter");
   await expect(table.getByText("page-1.1", { exact: true })).toBeVisible();
-  await table.getByRole("button", { name: "Page 4 of 4", exact: true }).click();
+  await topPagination
+    .getByRole("button", { name: "Page 4 of 4", exact: true })
+    .click();
   await expect(table.getByText("page-4.1", { exact: true })).toBeVisible();
   expect(requestedPages).toEqual([4, 3, 1, 4]);
   expect(

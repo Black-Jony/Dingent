@@ -17,6 +17,7 @@ from langgraph.types import Command
 from loguru import logger
 
 from .data_tool_routing import configure_data_tools
+from .follow_up_questions import with_follow_up_instructions, without_follow_up_questions
 from .messages import ActivityMessage
 from .query_presentation import QUERY_ARTIFACT_TYPE, make_query_artifact, show_query_results
 from .response_language import normalize_response_locale, with_response_language, with_response_language_hint
@@ -342,7 +343,9 @@ class DingMiddleware(AgentMiddleware):
     ) -> ModelCallResult:
         all_messages = request.messages
         filtered_messages: list[AnyMessage] = [
-            _normalize_openai_content_blocks(msg) for msg in all_messages if isinstance(msg, SystemMessage | HumanMessage | AIMessage | ToolMessage)
+            _normalize_openai_content_blocks(without_follow_up_questions(msg) if isinstance(msg, AIMessage) else msg)
+            for msg in all_messages
+            if isinstance(msg, SystemMessage | HumanMessage | AIMessage | ToolMessage)
         ]
         model_settings = {**request.model_settings, "parallel_tool_calls": False}
         logger.info(
@@ -352,7 +355,8 @@ class DingMiddleware(AgentMiddleware):
             _message_type_counts(filtered_messages),
             model_settings["parallel_tool_calls"],
         )
-        request = request.override(messages=filtered_messages, model_settings=model_settings)
+        system_message = with_follow_up_instructions(getattr(request, "system_message", None))
+        request = request.override(messages=filtered_messages, model_settings=model_settings, system_message=system_message)
         try:
             response_locale = normalize_response_locale(get_config().get("configurable", {}).get("response_locale"))
         except RuntimeError:
@@ -363,7 +367,7 @@ class DingMiddleware(AgentMiddleware):
                 if isinstance(filtered_messages[index], HumanMessage):
                     filtered_messages[index] = with_response_language_hint(filtered_messages[index], response_locale)
                     break
-            request = request.override(messages=filtered_messages, system_message=with_response_language(request.system_message, response_locale))
+            request = request.override(messages=filtered_messages, system_message=with_response_language(system_message, response_locale))
         try:
             result = await handler(request)
         except Exception:
@@ -395,6 +399,8 @@ class DingMiddleware(AgentMiddleware):
 
             # --- 分支 A: 处理 ToolMessage ---
             if isinstance(result, ToolMessage):
+                if result.status == "error" and tool_name.endswith(("search_genbase", "search_gwh_assemblies")):
+                    return result
                 content = result.content
                 artifact: dict[str, Any] | list[dict[str, Any]] | None = None
                 data = _extract_tool_data(content, result.artifact)
@@ -407,8 +413,9 @@ class DingMiddleware(AgentMiddleware):
                         query={"term": payload["term"], "data_type": payload["data_type"], "filters": payload.get("filters", {}), "sort_rule": tool_args.get("sort_rule", "desc")},
                         data=payload,
                         summary={key: value for key, value in payload.items() if key != "items"},
-                        displays=[display] if payload["total"] > 0 and payload["items"] else [],
+                        displays=[display],
                         query_id=data.get("query_id"),
+                        auto_publish=True,
                     )
                 elif tool_name.endswith("search_gwh_assemblies") and all(key in data for key in ("totalHits", "length", "page", "data")):
                     artifact, model_text = make_query_artifact(
@@ -416,7 +423,8 @@ class DingMiddleware(AgentMiddleware):
                         query=tool_args,
                         data=data,
                         summary={key: value for key, value in data.items() if key != "data"},
-                        displays=[{"type": "gwh-search", "title": "GWH", "result": data, "query": tool_args}] if data["totalHits"] > 0 and data["data"] else [],
+                        displays=[{"type": "gwh-search", "title": "GWH", "result": data, "query": tool_args}],
+                        auto_publish=True,
                     )
                 elif data.get("type") == "query-result" and isinstance(data.get("summary"), dict) and isinstance(data.get("display", []), list):
                     artifact, model_text = make_query_artifact(
@@ -449,8 +457,9 @@ class DingMiddleware(AgentMiddleware):
                 # 构建消息列表
                 collected_messages: list = [ToolMessage(content=model_text, tool_call_id=tool_call_id, artifact=artifact)]
 
-                # 如果有 artifact，生成 ActivityMessage
-                if artifact and not (isinstance(artifact, dict) and artifact.get("type") in {QUERY_ARTIFACT_TYPE}):
+                if isinstance(artifact, dict) and artifact.get("auto_publish"):
+                    collected_messages.append(ActivityMessage(id=f"{tool_call_id}:activity", content=artifact["displays"]))
+                elif artifact and not (isinstance(artifact, dict) and artifact.get("type") == QUERY_ARTIFACT_TYPE):
                     agui_display = mcp_artifact_to_agui_display(
                         tool_name=tool_name,
                         query_args=tool_call.get("args", {}),

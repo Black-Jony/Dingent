@@ -237,7 +237,7 @@
       "callDetails": "{count, plural, one {استدعاء واحد} two {استدعاءان} few {# استدعاءات} many {# استدعاء} other {# استدعاء}}"
     },
     "copilot": {
-      "placeholder": "اكتب رسالة",
+      "placeholder": "ابحث عن بيانات بيولوجية أو اطرح سؤالًا…",
       "transcribe": "تفريغ الصوت نصيًا",
       "cancel": "إلغاء",
       "finish": "الانتهاء",
@@ -245,6 +245,7 @@
       "tools": "الأدوات",
       "copy": "نسخ",
       "copied": "تم النسخ",
+      "followUpFallback": "هل يمكنك تلخيص إجابتك عن «{question}» في جملة واحدة؟",
       "goodResponse": "رد جيد",
       "badResponse": "رد سيء",
       "readAloud": "اقرأ بصوت عال",
@@ -604,6 +605,7 @@
     "paginationGoTo": "انتقل إلى",
     "paginationPageUnit": "صفحة",
     "paginationPageSize": "{size} / صفحة",
+    "gwhCurrentPageDistribution": "التوزيع في الصفحة الحالية",
     "queryRouteUnavailable": "واجهة الاستعلام غير متاحة. أعد تشغيل الخادم لتحميل المسارات المحدّثة.",
     "queryFailed": "تعذّر تحميل هذه الصفحة. أعد المحاولة.",
     "downloadFiles": "تنزيل الملفات",

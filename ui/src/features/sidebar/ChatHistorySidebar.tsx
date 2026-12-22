@@ -155,7 +155,7 @@ export function ChatHistorySidebar({ workspaces }: ChatHistorySidebarProps) {
       collapsed={isCollapsed}
     >
       {/* --- 区域 1: 头部 --- */}
-      <SidebarHeader className="p-3 pb-0">
+      <SidebarHeader data-chat-history-sidebar className="p-3 pb-0">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton

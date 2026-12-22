@@ -69,8 +69,8 @@
 工具目前拒绝值中的方括号、圆括号、换行和空字符，避免未经验证的表达式转义行为。
 日期、长度区间和属性值的具体写法需要遵循上游语法；工具仅负责组合，不推测范围语法。
 
-search_genbase 只返回模型摘要 model_text、原始记录和分页信息 data，以及 query_id；不包含 display，不自动发送表格事件。统计数量或只要数字时，模型直接使用 total 回答。
-模型摘要省略记录列表。启用该查询工具的 Dingent Agent 会自动注册原生 show_query_results 工具；只有用户需要查看列表时，模型才在检索结束后传入最终 query_ids 发布展示数据。
+`search_genbase` 返回模型摘要 `model_text`、原始记录和分页信息 `data`，以及 `query_id`。Dingent 会自动在本轮正文下方展示查询结果卡片。
+统计数量或只要数字时，模型直接使用 `total` 回答，卡片仍会展示。模型无需调用 `show_query_results` 发布 GenBase 结果。
 后端从当前用户轮次的内部 ToolMessage artifact 中读取查询快照，拒绝未知或历史查询编号，合并选中的重复查询，每轮只允许发布一次。零命中不发布空表；排查查询不会自动展示。
 前端只渲染后端发布的活动消息，不选择、分组、去重或根据工具返回值补建表格。更新后需重启后端并重新加载 GenBase 插件，使新版工具协议与模型工具列表生效。
 表格依次展示 accession、organism、geolocation、isolate、host、length、moltype、dataSource、collectionDate。上游返回的其他字段保留在 `data.items`。

@@ -237,7 +237,7 @@
       "callDetails": "{count} 次调用"
     },
     "copilot": {
-      "placeholder": "输入消息...",
+      "placeholder": "输入你想查询的生物数据或问题…",
       "transcribe": "语音转写",
       "cancel": "取消",
       "finish": "完成",
@@ -245,6 +245,7 @@
       "tools": "工具",
       "copy": "复制",
       "copied": "已复制",
+      "followUpFallback": "能用一句话总结你对「{question}」的回答吗？",
       "goodResponse": "回答有帮助",
       "badResponse": "回答没有帮助",
       "readAloud": "朗读",
@@ -604,6 +605,7 @@
     "paginationGoTo": "前往",
     "paginationPageUnit": "页",
     "paginationPageSize": "{size}条/页",
+    "gwhCurrentPageDistribution": "当前页分布",
     "queryRouteUnavailable": "查询接口尚未加载，请重启后端后重试。",
     "queryFailed": "本页加载失败，请重试。",
     "downloadFiles": "下载文件",

@@ -237,7 +237,7 @@
       "callDetails": "{count} appels"
     },
     "copilot": {
-      "placeholder": "Saisissez un message...",
+      "placeholder": "Recherchez des données biologiques ou posez une question…",
       "transcribe": "Transcription",
       "cancel": "Annuler",
       "finish": "Finition",
@@ -245,6 +245,7 @@
       "tools": "Outils",
       "copy": "Copier",
       "copied": "Copié",
+      "followUpFallback": "Peux-tu résumer en une phrase ta réponse à « {question} » ?",
       "goodResponse": "Bonne réponse",
       "badResponse": "Mauvaise réponse",
       "readAloud": "Lire à haute voix",
@@ -604,6 +605,7 @@
     "paginationGoTo": "Aller à",
     "paginationPageUnit": "page",
     "paginationPageSize": "{size} / page",
+    "gwhCurrentPageDistribution": "Répartition sur la page actuelle",
     "queryRouteUnavailable": "Le point d’accès de recherche est indisponible. Redémarrez le serveur pour charger les nouvelles routes.",
     "queryFailed": "Impossible de charger cette page. Réessayez.",
     "downloadFiles": "Télécharger les fichiers",

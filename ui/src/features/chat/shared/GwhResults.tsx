@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getClientApi } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { isAxiosError } from "axios";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { getPageNumbers } from "./genbase-pagination";
+import { ResultsPagination } from "./ResultsPagination";
 import { GwhDownloadMarkdown } from "./GwhDownloadMarkdown";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ArchiveDownloadButton } from "./ArchiveDownloadButton";
 import { DownloadScriptDialog } from "./DownloadScriptDialog";
 import { buildGwhScript } from "./gwh-script";
+
+const GwhPageCharts = dynamic(() =>
+  import("./GwhPageCharts").then((module) => module.GwhPageCharts),
+);
 
 export interface GwhPage {
   totalHits: number;
@@ -146,7 +150,14 @@ export function GwhResults({ content }: { content: GwhDisplay }) {
       }
     }
   }
-  const totalPages = Math.max(1, Math.ceil(page.totalHits / page.length));
+  const pagination = {
+    currentPage: page.page,
+    pageSize: page.length,
+    total: page.totalHits,
+    hasNext: page.page * page.length < page.totalHits,
+    loading,
+    onPageChange: loadPage,
+  };
   const headings = [
     "Assembly",
     "Organism",
@@ -201,6 +212,8 @@ export function GwhResults({ content }: { content: GwhDisplay }) {
         <span className="font-medium">{t("queryConditions")}: </span>
         <code className="break-all">{queryConditions || "—"}</code>
       </p>
+      {page.data.length > 0 && <GwhPageCharts rows={page.data} />}
+      <ResultsPagination position="top" {...pagination} />
       {page.data.length ? (
         <div
           data-gwh-table-scroll
@@ -319,116 +332,7 @@ export function GwhResults({ content }: { content: GwhDisplay }) {
           </Button>
         </div>
       )}
-      <div
-        className="flex flex-wrap items-center justify-end gap-x-5 gap-y-3 text-sm"
-        data-gwh-pagination
-      >
-        <span
-          role="status"
-          aria-live="polite"
-          className="text-muted-foreground"
-        >
-          {loading ? common("loading") : t("total", { count: page.totalHits })}
-        </span>
-        <select
-          aria-label={t("rowsPerPage")}
-          disabled={loading}
-          value={page.length}
-          onChange={(event) => void loadPage(1, Number(event.target.value))}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-        >
-          {Array.from(new Set([10, 20, 50, 100, page.length]))
-            .sort((a, b) => a - b)
-            .map((size) => (
-              <option key={size} value={size}>
-                {t("paginationPageSize", { size })}
-              </option>
-            ))}
-        </select>
-        <nav
-          aria-label={t("page", { current: page.page, total: totalPages })}
-          className="flex flex-wrap items-center gap-1"
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={t("previous")}
-            className="size-9 border-0 shadow-none"
-            disabled={loading || page.page <= 1}
-            onClick={() => void loadPage(page.page - 1)}
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          {getPageNumbers(page.page, totalPages).map((number, index) =>
-            number === "ellipsis" ? (
-              <span
-                key={`ellipsis-${index}`}
-                aria-hidden="true"
-                className="px-1 text-muted-foreground"
-              >
-                …
-              </span>
-            ) : (
-              <Button
-                key={number}
-                variant="ghost"
-                size="sm"
-                disabled={loading}
-                aria-label={t("page", { current: number, total: totalPages })}
-                aria-current={number === page.page ? "page" : undefined}
-                onClick={() => {
-                  if (number !== page.page) void loadPage(number);
-                }}
-                className={`h-9 min-w-9 px-2 font-semibold ${number === page.page ? "text-blue-600 dark:text-blue-400" : "text-foreground"}`}
-              >
-                {number}
-              </Button>
-            ),
-          )}
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={t("next")}
-            className="size-9 border-0 shadow-none"
-            disabled={loading || page.page * page.length >= page.totalHits}
-            onClick={() => void loadPage(page.page + 1)}
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </nav>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const target = Number(
-              new FormData(event.currentTarget).get("page"),
-            );
-            if (
-              Number.isInteger(target) &&
-              target >= 1 &&
-              target <= totalPages &&
-              target !== page.page
-            )
-              void loadPage(target);
-          }}
-        >
-          <span className="text-muted-foreground">{t("paginationGoTo")}</span>
-          <input
-            key={`${page.page}-${page.length}`}
-            name="page"
-            type="number"
-            min={1}
-            max={totalPages}
-            defaultValue={page.page}
-            disabled={loading}
-            aria-label={t("page", { current: page.page, total: totalPages })}
-            className="h-9 w-20 rounded-md border bg-background px-2 text-sm"
-          />
-          <span className="text-muted-foreground">
-            {t("paginationPageUnit")}
-          </span>
-        </form>
-      </div>
+      <ResultsPagination position="bottom" {...pagination} />
     </div>
   );
 }
