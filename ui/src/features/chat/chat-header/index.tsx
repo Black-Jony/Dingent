@@ -1,6 +1,6 @@
 import React from "react";
 import { X } from "lucide-react";
-import { useParams, usePathname, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { getClientApi } from "@/lib/api/client";
 import { useAuthStore } from "@/store";
 import { WorkflowSelector } from "./workflow-selector";
@@ -16,20 +16,23 @@ import {
 interface ChatHeaderProps {
   className?: string;
   onClose?: () => void;
+  isGuest?: boolean;
+  onWorkflowSelect?: (id: string) => void;
+  workflowSwitchDisabled?: boolean;
 }
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
   className = "",
   onClose,
+  isGuest = false,
+  onWorkflowSelect,
+  workflowSwitchDisabled = false,
 }) => {
   const common = useTranslations("Common");
   const chat = useTranslations("Chat");
   const params = useParams();
   const slug = params.slug as string;
-  const pathname = usePathname();
   const isEmbedded = useSearchParams().get("embed") === "1";
-  const isGuest = pathname.startsWith("/guest/");
-  const hideWorkflowSelector = isEmbedded || isGuest;
   const visitorId = useAuthStore((state) => state.visitorId);
   const api = getClientApi().forWorkspace(slug, {
     isGuest,
@@ -56,16 +59,17 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         </div>
 
         <div className="flex min-w-0 items-center gap-1.5">
-          {!hideWorkflowSelector && workflow?.description && (
+          {!isEmbedded && !isGuest && workflow?.description && (
             <WorkflowDetails description={workflow.description} />
           )}
           <LanguageSwitch showLabel />
-          {!hideWorkflowSelector && (
+          {!isEmbedded && (
             <WorkflowSelector
               workflows={workflows}
               activeId={activeId}
-              setActiveId={setActiveId}
+              setActiveId={onWorkflowSelect ?? setActiveId}
               isLoading={workflowsQ.isLoading}
+              disabled={workflowSwitchDisabled}
             />
           )}
           {onClose && (

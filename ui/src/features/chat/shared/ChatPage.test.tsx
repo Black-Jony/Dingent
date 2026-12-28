@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { RunAgentInput } from "@ag-ui/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +20,14 @@ const stopAgent = vi.fn();
 const detachActiveRun = vi.fn().mockResolvedValue(undefined);
 const replace = vi.fn();
 const closeArtifact = vi.fn();
+const createThread = vi.fn(() => {
+  activeThreadId = "new-guest-thread";
+});
+const setActiveWorkflowId = vi.fn((id: string) => {
+  workflowName = id;
+});
+const chatButtons = () =>
+  within(screen.getByTestId("copilot-view")).getAllByRole("button");
 let sidebarAttachments:
   | {
       enabled: boolean;
@@ -165,7 +180,7 @@ vi.mock("@copilotkit/react-core/v2", async () => {
       sidebarAttachments = attachments;
       stopCurrentRunHandler = onStop;
       return (
-        <div>
+        <div data-testid="copilot-view">
           <div data-testid="copilot-chat">
             {agentId}:{threadId}
           </div>
@@ -191,11 +206,15 @@ vi.mock("@copilotkit/react-core", () => ({
 }));
 
 vi.mock("@/providers/ThreadProvider", () => ({
-  useThreadContext: () => ({ activeThreadId, updateThreadTitle }),
+  useThreadContext: () => ({ activeThreadId, createThread, updateThreadTitle }),
 }));
 
-vi.mock("@/features/chat/chat-header", () => ({
-  ChatHeader: () => <div data-testid="chat-header" />,
+vi.mock("@/components/ui/sidebar", () => ({
+  SidebarTrigger: () => null,
+}));
+
+vi.mock("@/components/common/language-switch", () => ({
+  LanguageSwitch: () => null,
 }));
 
 vi.mock("./AnalysisWorkspace", () => ({
@@ -207,7 +226,18 @@ vi.mock("./AnalysisWorkspace", () => ({
 }));
 
 vi.mock("@/features/workflows/hooks", () => ({
-  useActiveWorkflow: () => ({ workflow: { name: workflowName } }),
+  useActiveWorkflow: () => ({
+    id: workflowName,
+    setActiveId: setActiveWorkflowId,
+    workflow: { name: workflowName },
+  }),
+  useWorkflowsList: () => ({
+    data: [
+      { id: workflowName, name: workflowName },
+      { id: "BigSearch", name: "BigSearch" },
+    ],
+    isLoading: false,
+  }),
   useApplyWorkflowFromUrl: vi.fn(),
 }));
 
@@ -376,6 +406,8 @@ describe("ChatPage", () => {
     stopCurrentRunHandler = undefined;
     replace.mockClear();
     closeArtifact.mockClear();
+    createThread.mockClear();
+    setActiveWorkflowId.mockClear();
     subscribe.mockClear();
     sidebarAttachments = undefined;
     toolCallRenderer = null;
@@ -442,7 +474,7 @@ describe("ChatPage", () => {
     activeThreadId = "new-trace-thread";
     rerender(<ChatPage />);
     expect(renderedTrace).toBeUndefined();
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(chatButtons()).toHaveLength(3);
   });
 
   it("refreshes completed tool traces through a memoized message slot", () => {
@@ -1118,14 +1150,14 @@ describe("ChatPage", () => {
     expect(screen.getByTestId("message-view")).not.toHaveTextContent(
       "Using tool: previous tool",
     );
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(chatButtons()).toHaveLength(3);
   });
 
   it("shows three starter questions and sends the selected prompt", async () => {
     agentMessages = [];
     render(<ChatPage />);
 
-    const suggestions = screen.getAllByRole("button");
+    const suggestions = chatButtons();
     expect(suggestions).toHaveLength(3);
 
     suggestions[0].click();
@@ -1155,7 +1187,7 @@ describe("ChatPage", () => {
       "Filling in annotation feature tables and troubleshooting errors",
       "Answers to other frequently asked questions",
     ];
-    expect(screen.getAllByRole("button")).toHaveLength(prompts.length);
+    expect(chatButtons()).toHaveLength(prompts.length);
     for (const prompt of prompts) {
       expect(screen.getByRole("button", { name: prompt })).toBeInTheDocument();
     }
@@ -1187,11 +1219,11 @@ describe("ChatPage", () => {
       );
     agentMessages = [];
     const { rerender } = render(<ChatPage />);
-    await act(async () => screen.getAllByRole("button")[0].click());
+    await act(async () => chatButtons()[0].click());
     expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
     activeThreadId = "new-pending-thread";
     rerender(<ChatPage />);
-    await act(async () => screen.getAllByRole("button")[0].click());
+    await act(async () => chatButtons()[0].click());
     expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
     await act(async () => finishOldRun?.());
     expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
@@ -1227,6 +1259,59 @@ describe("ChatPage", () => {
     expect(screen.getByTestId("running-indicator")).toBeInTheDocument();
     await act(async () => finishNewRun?.());
     expect(screen.queryByTestId("running-indicator")).not.toBeInTheDocument();
+  });
+
+  it("starts a fresh guest chat only after clearing the previous launch parameters", () => {
+    currentSearchParams = new URLSearchParams({
+      workflow: "unavailable",
+      query: "Do not send this question",
+      database: "biosample",
+      keep: "1",
+    });
+    const { rerender } = render(<ChatPage isGuest visitorId="guest-1" />);
+    expect(screen.getByTestId("copilot-chat")).toHaveTextContent(
+      "workflow-agent:thread-1",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "workflow-agent" }));
+    fireEvent.click(screen.getByRole("option", { name: "BigSearch" }));
+
+    expect(replace).toHaveBeenCalledWith("/guest/workspace-slug/chat?keep=1", {
+      scroll: false,
+    });
+    expect(setActiveWorkflowId).not.toHaveBeenCalled();
+    expect(createThread).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("copilot-chat")).not.toBeInTheDocument();
+
+    currentSearchParams = new URLSearchParams({ keep: "1" });
+    rerender(<ChatPage isGuest visitorId="guest-1" />);
+
+    expect(createThread).toHaveBeenCalledTimes(1);
+    expect(setActiveWorkflowId).toHaveBeenCalledWith("BigSearch");
+    expect(screen.getByTestId("copilot-chat")).toHaveTextContent(
+      "BigSearch:new-guest-thread",
+    );
+    expect(runAgent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the current guest thread when the guest selects the same workflow", () => {
+    render(<ChatPage isGuest visitorId="guest-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "workflow-agent" }));
+    fireEvent.click(screen.getByRole("option", { name: "workflow-agent" }));
+
+    expect(setActiveWorkflowId).not.toHaveBeenCalled();
+    expect(createThread).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("hides workflow switching on embedded guest chat", () => {
+    currentSearchParams = new URLSearchParams({ embed: "1" });
+    render(<ChatPage isGuest visitorId="guest-1" />);
+
+    expect(
+      screen.queryByRole("button", { name: "workflow-agent" }),
+    ).not.toBeInTheDocument();
   });
 
   it("runs a URL query once with the selected workflow and removes launch parameters", async () => {

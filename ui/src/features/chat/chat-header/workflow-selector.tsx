@@ -7,8 +7,9 @@ import { WorkflowSummary } from "@/types/entity";
 interface WorkflowSelectorProps {
   workflows: WorkflowSummary[];
   activeId: string | null;
-  setActiveId: (id: string | null) => void;
+  setActiveId: (id: string) => void;
   isLoading: boolean;
+  disabled?: boolean;
 }
 
 export const WorkflowSelector: React.FC<WorkflowSelectorProps> = ({
@@ -16,6 +17,7 @@ export const WorkflowSelector: React.FC<WorkflowSelectorProps> = ({
   activeId,
   setActiveId,
   isLoading,
+  disabled = false,
 }) => {
   const t = useTranslations("Chat");
   const [isOpen, setIsOpen] = useState(false);
@@ -36,8 +38,8 @@ export const WorkflowSelector: React.FC<WorkflowSelectorProps> = ({
       <button
         ref={buttonRef}
         type="button"
-        onClick={() => !isLoading && setIsOpen((open) => !open)}
-        disabled={isLoading || workflows.length === 0}
+        onClick={() => setIsOpen((open) => !open)}
+        disabled={disabled || isLoading || workflows.length === 0}
         className="group inline-flex h-9 w-full max-w-[15rem] items-center gap-2 rounded-md border bg-background px-2.5 text-sm text-foreground shadow-xs transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
@@ -74,6 +76,7 @@ export const WorkflowSelector: React.FC<WorkflowSelectorProps> = ({
                   type="button"
                   role="option"
                   aria-selected={isActive}
+                  disabled={disabled}
                   onClick={() => handleSelect(workflow.id)}
                   className="flex w-full items-center gap-2 rounded-sm px-2.5 py-2 text-start text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                 >

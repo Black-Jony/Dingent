@@ -227,9 +227,10 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
 
   const api = getClientApi().forWorkspace(slug, { isGuest, visitorId });
   useApplyWorkflowFromUrl(api.workflows, slug);
-  const { workflow } = useActiveWorkflow(api.workflows, slug);
+  const { id: activeWorkflowId, setActiveId: setActiveWorkflowId, workflow } =
+    useActiveWorkflow(api.workflows, slug);
 
-  const { activeThreadId, updateThreadTitle } = useThreadContext();
+  const { activeThreadId, createThread, updateThreadTitle } = useThreadContext();
   const { artifact, closeArtifact } = useAnalysisWorkspace();
   const copilotLabels = {
     chatInputPlaceholder: t("copilot.placeholder"),
@@ -282,6 +283,9 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     message: Message;
   } | null>(null);
   const [isUrlAutoAsking, setIsUrlAutoAsking] = useState(false);
+  const [pendingGuestWorkflowId, setPendingGuestWorkflowId] = useState<
+    string | null
+  >(null);
   const pendingLaunchRef = useRef<symbol | null>(null);
   const [runHasEnded, setRunHasEnded] = useState(false);
   const activeThreadIdRef = useRef(activeThreadId);
@@ -305,6 +309,40 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
       scroll: false,
     });
   }, [pathname, router, searchParams]);
+
+  const guestWorkflowSwitchDisabled =
+    pendingGuestWorkflowId !== null || isAgentRunning || isUrlAutoAsking;
+  const handleGuestWorkflowSelect = (id: string) => {
+    if (id === activeWorkflowId || guestWorkflowSwitchDisabled) return;
+
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete("workflow");
+    nextParams.delete("query");
+    nextParams.delete("database");
+    setPendingGuestWorkflowId(id);
+    if (nextParams.toString() !== searchParams.toString()) {
+      const nextQuery = nextParams.toString();
+      router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, {
+        scroll: false,
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (
+      !pendingGuestWorkflowId ||
+      searchParams.has("workflow") ||
+      searchParams.has("query") ||
+      searchParams.has("database")
+    ) {
+      return;
+    }
+
+    // Wait for the URL cleanup so the new chat cannot reuse the previous launch parameters.
+    createThread();
+    setActiveWorkflowId(pendingGuestWorkflowId);
+    setPendingGuestWorkflowId(null);
+  }, [createThread, pendingGuestWorkflowId, searchParams, setActiveWorkflowId]);
   const timingStatsRef = useRef<ChatTimingStats | null>(null);
   const [streamingActivityMessages, setStreamingActivityMessages] = useState<
     any[]
@@ -717,7 +755,14 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   }, [activeThreadId, agent.agent, copilotkit]);
 
   useEffect(() => {
-    if (!queryParam || !activeThreadId || agent.agent.isRunning) return;
+    if (
+      pendingGuestWorkflowId ||
+      !queryParam ||
+      !activeThreadId ||
+      agent.agent.isRunning
+    ) {
+      return;
+    }
     if (
       workflowParam &&
       workflow?.name.toLowerCase() !== workflowParam.toLowerCase()
@@ -763,6 +808,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     activeThreadId,
     agent.agent,
     copilotkit,
+    pendingGuestWorkflowId,
     queryParam,
     removeLaunchParams,
     workflow,
@@ -770,14 +816,28 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   ]);
 
   useEffect(() => {
-    if (queryParam || !workflowParam || !activeThreadId) return;
+    if (
+      pendingGuestWorkflowId ||
+      queryParam ||
+      !workflowParam ||
+      !activeThreadId
+    ) {
+      return;
+    }
     if (workflow?.name.toLowerCase() !== workflowParam.toLowerCase()) return;
 
     const launchKey = `${activeThreadId}:${workflowParam}`;
     if (handledWorkflowRef.current === launchKey) return;
     handledWorkflowRef.current = launchKey;
     removeLaunchParams();
-  }, [activeThreadId, queryParam, removeLaunchParams, workflow, workflowParam]);
+  }, [
+    activeThreadId,
+    pendingGuestWorkflowId,
+    queryParam,
+    removeLaunchParams,
+    workflow,
+    workflowParam,
+  ]);
 
   const submitStarterQuestion = useCallback(
     async (prompt: string) => {
@@ -925,19 +985,25 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
         data-chat-pane
         className="flex min-w-0 flex-col overflow-hidden bg-background"
       >
-        <ChatHeader />
+        <ChatHeader
+          isGuest={isGuest}
+          onWorkflowSelect={isGuest ? handleGuestWorkflowSelect : undefined}
+          workflowSwitchDisabled={isGuest && guestWorkflowSwitchDisabled}
+        />
         <div data-dingent-chat className="min-h-0 flex-1 overflow-hidden">
           <RunProgressContext.Provider value={progressState}>
-            <CopilotChat
-              agentId={workflow?.name}
-              threadId={activeThreadId}
-              attachments={CHAT_IMAGE_ATTACHMENTS}
-              labels={copilotLabels}
-              chatView={HistoryAwareChatView}
-              messageView={messageView}
-              onStop={stopCurrentRun}
-              className="h-full min-h-0 w-full bg-background"
-            />
+            {!pendingGuestWorkflowId && (
+              <CopilotChat
+                agentId={workflow?.name}
+                threadId={activeThreadId}
+                attachments={CHAT_IMAGE_ATTACHMENTS}
+                labels={copilotLabels}
+                chatView={HistoryAwareChatView}
+                messageView={messageView}
+                onStop={stopCurrentRun}
+                className="h-full min-h-0 w-full bg-background"
+              />
+            )}
           </RunProgressContext.Provider>
         </div>
       </section>
