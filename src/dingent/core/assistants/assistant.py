@@ -108,7 +108,7 @@ class AssistantRuntime:
                 ):
                     meta = meta or {}
                     meta.update(_config)
-
+# 断点
                     async with _runtime.mcp_client as tool_client:
                         result = await tool_client.call_tool(
                             _tool.name,

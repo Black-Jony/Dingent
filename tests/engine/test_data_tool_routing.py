@@ -33,6 +33,16 @@ def test_agents_without_tools_keep_their_prompt(prompt: str | None) -> None:
     assert configure_data_tools([], prompt) == ([], prompt)
 
 
+def test_ewas_only_uses_specialized_rules_once() -> None:
+    tools = [tool("ewas_find_cpg_probes_by_trait"), tool("search_ewas_datahub_samples")]
+    configured, prompt = configure_data_tools(tools, "科研助手")
+    assert prompt and prompt.startswith("科研助手")
+    assert DATA_TOOL_ROUTING not in prompt
+    assert prompt.count("first_page_summaries") == 1
+    assert configure_data_tools(configured, prompt)[1] == prompt
+    assert DATA_TOOL_ROUTING in (configure_data_tools([*tools, tool("other")], None)[1] or "")
+
+
 def test_routing_configuration_is_idempotent() -> None:
     tools = [tool("future_plugin_search")]
     configured, prompt = configure_data_tools(tools, None)

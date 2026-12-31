@@ -39,6 +39,7 @@ import { getClientApi } from "@/lib/api/client";
 import { ThinkingProvider, useThinking } from "@/providers/ThinkingProvider";
 import { useTranslations } from "next-intl";
 import { ChatStarterSuggestions } from "./ChatStarterSuggestions";
+import { ResponseTime, type ResponseTiming } from "./ResponseTime";
 import { DingentChatMessageView } from "./DingentChatMessageView";
 import {
   HistoryAwareChatView,
@@ -55,6 +56,8 @@ import {
   AnalysisWorkspaceSlot,
   useAnalysisWorkspace,
 } from "./AnalysisWorkspace";
+import { ProbeProfileTrigger } from "./ProbeProfiles";
+import { AnalysisDivider, analysisLayout } from "./AnalysisDivider";
 
 interface ChatPageProps {
   isGuest?: boolean;
@@ -63,6 +66,7 @@ interface ChatPageProps {
 }
 
 interface ChatTimingStats {
+  calls: Map<string, { name: string; start: number; end?: number }>;
   agentName: string;
   threadId: string | null;
   runId?: string;
@@ -247,19 +251,23 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   const { copilotkit } = useCopilotKit();
   const isAgentRunning = agent.agent.isRunning;
   const messages = agent.agent.messages;
-  const starterQuestions = useMemo(
-    () => [
+  const starterQuestions = useMemo(() => {
+    if (agentName.trim().toLowerCase() === "ewas") {
+      return (["causality", "publications", "traits"] as const).map((id) => ({
+        id,
+        label: t(`starter.ewas.${id}Label`),
+        prompt: t(`starter.ewas.${id}`),
+      }));
+    }
+    return [
       {
         id: "capabilities",
-        prompt: t("starter.capabilities", {
-          agent: workflow?.name || agentName,
-        }),
+        prompt: t("starter.capabilities", { agent: agentName }),
       },
       { id: "summary", prompt: t("starter.summary") },
       { id: "analysis", prompt: t("starter.analysis") },
-    ],
-    [agentName, t, workflow?.name],
-  );
+    ];
+  }, [agentName, t]);
   const [urlQuestionMessage, setUrlQuestionMessage] = useState<{
     threadId: string;
     message: Message;
@@ -292,6 +300,28 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     });
   }, [pathname, router, searchParams]);
   const timingStatsRef = useRef<ChatTimingStats | null>(null);
+  const [timing, setTiming] = useState<ResponseTiming>();
+  const finishTiming = useCallback(() => {
+    const stats = timingStatsRef.current;
+    if (!stats) return;
+    timingStatsRef.current = null;
+    const tools = Array.from(stats.calls.values()).flatMap((call) =>
+      call.end === undefined
+        ? []
+        : [{ name: call.name, duration: call.end - call.start }],
+    );
+    setTiming((previous) =>
+      previous?.start === stats.startedAtMs
+        ? {
+            start: stats.startedAtMs,
+            end: stats.finishedAtMs,
+            runStart: stats.runStartedAtMs,
+            firstText: stats.firstTokenAtMs,
+            tools,
+          }
+        : previous,
+    );
+  }, []);
   const [streamingActivityMessages, setStreamingActivityMessages] = useState<
     any[]
   >([]);
@@ -312,6 +342,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     setIsThinking,
   } = useThinking();
   const progressState: RunProgressState = {
+    timing,
     messageId: `dingent-run-progress-${activeThreadId || "current"}`,
     thinkingText,
     isThinking,
@@ -369,6 +400,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     recordedProcessEventsRef.current.clear();
     toolCallLabelsRef.current.clear();
     timingStatsRef.current = null;
+    setTiming(undefined);
   }, [
     activeThreadId,
     agentName,
@@ -383,6 +415,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     const ensureTimingStats = (event: any) => {
       if (!timingStatsRef.current) {
         timingStatsRef.current = {
+          calls: new Map(),
           agentName,
           threadId: activeThreadId,
           runId: event.runId || event.run_id,
@@ -428,7 +461,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
         activityCount: stats.activityCount,
         toolCallCount: stats.toolCallCount,
       });
-      timingStatsRef.current = null;
+      finishTiming();
     };
 
     const handleActivitySnapshot = (activityEvent: any) => {
@@ -507,6 +540,10 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
       const stats = ensureTimingStats(toolEvent);
       stats.toolCallCount += 1;
       const displayName = humanizeToolName(String(toolName));
+      stats.calls.set(toolCallId, {
+        name: displayName,
+        start: performance.now(),
+      });
       toolCallLabelsRef.current.set(toolCallId, displayName);
       if (toolName === "write_todos") return;
       meaningfulProcessStepCountRef.current += 1;
@@ -554,7 +591,9 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
         recordedProcessEventsRef.current.clear();
         toolCallLabelsRef.current.clear();
         timingStatsRef.current = null;
-        ensureTimingStats({ runId: input?.runId });
+        setTiming({
+          start: ensureTimingStats({ runId: input?.runId }).startedAtMs,
+        });
         return undefined;
       },
       onRunFinalized: ({ input }: { input?: { runId: string } } = {}) => {
@@ -565,6 +604,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
               activeRunRef.current?.runId !== input.runId))
         )
           return undefined;
+        logTimingStats({ type: "FINALIZED" });
         setRunHasEnded(true);
         setIsThinking(false);
         setIsUrlAutoAsking(false);
@@ -578,6 +618,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
               activeRunRef.current?.runId !== input.runId))
         )
           return undefined;
+        logTimingStats({ type: "RUN_ERROR" });
         setRunHasEnded(true);
         setExecutionFailed(true);
         setIsThinking(false);
@@ -647,6 +688,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
         stats.runId = stats.runId || event.runId || event.run_id;
 
         if (event.type === "RUN_STARTED") {
+          setTiming({ start: stats.startedAtMs });
           setRunHasEnded(false);
           setExecutionSteps([]);
           setExecutionFailed(false);
@@ -660,6 +702,8 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
           setIsThinking(true);
         } else if (event.type === "TOOL_CALL_RESULT") {
           const callId = String(event.toolCallId || event.tool_call_id || "");
+          const call = stats.calls.get(callId);
+          if (call) call.end ??= performance.now();
           completeExecutionStep(callId);
         } else if (event.type === "THINKING_START") {
           stats.firstThinkingAtMs ??= performance.now();
@@ -719,6 +763,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     appendProcessStep,
     appendThinkingText,
     completeExecutionStep,
+    finishTiming,
     clearThinkingText,
     setIsThinking,
   ]);
@@ -756,6 +801,10 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     pendingLaunchRef.current = null;
     setRunHasEnded(true);
     setExecutionStopped(true);
+    if (timingStatsRef.current) {
+      timingStatsRef.current.finishedAtMs = performance.now();
+      finishTiming();
+    }
     setIsThinking(false);
     setIsUrlAutoAsking(false);
     try {
@@ -789,7 +838,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     await backendStop;
     finishStop();
     if (pendingStopRef.current === stopping) pendingStopRef.current = null;
-  }, [agent.agent, setIsThinking, slug, isGuest, visitorId]);
+  }, [agent.agent, finishTiming, setIsThinking, slug, isGuest, visitorId]);
 
   useEffect(() => {
     if (activeThreadId) {
@@ -1015,6 +1064,19 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
               progress.executionFailed || progress.executionStopped
             }
           />
+          {agentName.toLowerCase() === "ewas" && (
+            <ProbeProfileTrigger
+              message={renderedMessages.findLast((message) => message.role === "user")}
+            />
+          )}
+          {hasUserMessage && progress.timing && (
+            <div className="w-full py-2">
+              <ResponseTime
+                key={progress.timing.start}
+                timing={progress.timing}
+              />
+            </div>
+          )}
         </div>
       );
     }
@@ -1022,7 +1084,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
     const component = UrlAwareMessageView as typeof DingentChatMessageView;
     component.Cursor = DingentChatMessageView.Cursor;
     return component;
-  }, [t, common]);
+  }, [t, common, agentName]);
 
   if (isGuest && !visitorId) {
     return (
@@ -1037,6 +1099,7 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
   return (
     <main
       data-chat-workspace
+      style={analysisLayout}
       data-analysis-open={artifact ? "true" : "false"}
       className="grid h-svh min-h-0 w-full overflow-hidden bg-background"
     >
@@ -1062,8 +1125,9 @@ function ChatPageContent({ isGuest, visitorId, slug }: ChatPageProps) {
       </section>
       <div
         data-analysis-column
-        className="min-w-0 overflow-visible xl:overflow-hidden"
+        className="relative min-w-0 overflow-visible xl:overflow-hidden"
       >
+        {artifact && <AnalysisDivider label={artifact.title} />}
         <AnalysisWorkspaceSlot />
       </div>
     </main>

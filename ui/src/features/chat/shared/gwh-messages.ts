@@ -6,7 +6,9 @@ function prepareTurn(messages: Message[], isRunning: boolean): Message[] {
     const parts = Array.isArray(message.content)
       ? message.content
       : [message.content];
-    return parts.some((part) => part?.type === "gwh-search");
+    return parts.some(
+      (part) => part?.type === "gwh-search" || part?.type === "ewas-search",
+    );
   });
   if (!published.length) return messages;
   const ids = new Set(published.map((message) => message.id));

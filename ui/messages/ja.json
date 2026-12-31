@@ -223,6 +223,11 @@
       "info": "情報"
     },
     "thinking": {
+      "elapsed": "経過時間",
+      "duration": "応答時間",
+      "startup": "起動待ち",
+      "firstText": "最初の本文",
+      "toolTimes": "ツール呼び出し",
       "initializing": "初期化中...",
       "planUpdated": "プランを更新しました。",
       "step": "ステップ {number}: {content}",
@@ -254,10 +259,18 @@
       "disclaimer": "AI は誤る場合があります。重要な情報は確認してください。",
       "open": "チャットを開く",
       "close": "チャットを閉じる",
-      "title": "Dingent チャット",
+      "title": "EWAS チャット",
       "welcome": "今日はどのようなお手伝いができますか？"
     },
     "starter": {
+      "ewas": {
+        "causalityLabel": "因果推論",
+        "publicationsLabel": "文献検索",
+        "traitsLabel": "形質との関連",
+        "causality": "どの部位のメチル化がクローン病の発症に影響する可能性がありますか？",
+        "publications": "喫煙に関連する EWAS の文献を探してください。",
+        "traits": "cg06500161 はどの疾患や形質と関連していますか？"
+      },
       "capabilities": "{agent} が利用可能なデータで何ができるか表示してください。",
       "summary": "このワークフローがアクセスできる重要なデータを要約してください。",
       "analysis": "焦点を絞った分析を実行し、結果を説明してください。"

@@ -17,10 +17,13 @@ from langgraph.types import Command
 from loguru import logger
 
 from .data_tool_routing import configure_data_tools
+from .ewas import EWAS_TOOLS, LIMIT_TOOLS, PAGE_SIZE, PROBES, TRAIT_DISEASE, compact_ewas_history, ewas_display, is_simple_lookup
 from .follow_up_questions import with_follow_up_instructions, without_follow_up_questions
+from .input_translation import translate_question
 from .messages import ActivityMessage
 from .query_presentation import QUERY_ARTIFACT_TYPE, make_query_artifact, show_query_results
 from .response_language import normalize_response_locale, with_response_language, with_response_language_hint
+from .time_mcp import TIME_RULE, get_current_time
 from .tool_call_limits import PerTurnToolLimits
 
 _ORIGINAL_CONVERT_MESSAGE_TO_DICT = langchain_litellm_chat_models._convert_message_to_dict
@@ -335,19 +338,51 @@ def _message_type_counts(messages: list[AnyMessage]) -> dict[str, int]:
     return counts
 
 
+def _with_atlas_attribution(system: SystemMessage, messages: list[AnyMessage]) -> SystemMessage:
+    # Wrapped tool results may retain only the call ID, without the tool name.
+    completed: set[str] = set()
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, ToolMessage):
+            completed.add(message.tool_call_id)
+            names = [message.name, message.artifact.get("source") if isinstance(message.artifact, dict) else None]
+        elif isinstance(message, AIMessage):
+            names = [call["name"] for call in message.tool_calls if call.get("id") in completed]
+        else:
+            continue
+        if any(isinstance(name, str) and (name == PROBES or name.startswith("ewas_atlas_")) for name in names):
+            instruction = (
+                "Start the final answer exactly once with “基于ewas atlas整合的文献知识，” followed immediately by the answer, even for count-only queries. "
+                "For non-Chinese answers, translate this opening into the selected response language, keeping EWAS Atlas as the source. "
+                "Distinguish other sources and report failed or empty searches accurately."
+            )
+            content = system.content
+            updated = f"{content}\n\n{instruction}" if isinstance(content, str) else [*content, {"type": "text", "text": instruction}]
+            return system.model_copy(update={"content": updated})
+    return system
+
+
 class DingMiddleware(AgentMiddleware):
     async def awrap_model_call(
         self,
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelCallResult:
-        all_messages = request.messages
+        model = getattr(request, "model", None)
+        model_id = getattr(model, "model_name", None) or getattr(model, "model", None)
+        simple = any(getattr(item, "name", None) in EWAS_TOOLS for item in getattr(request, "tools", [])) and is_simple_lookup(request.messages)
+        all_messages = compact_ewas_history(request.messages) if simple else request.messages
         filtered_messages: list[AnyMessage] = [
             _normalize_openai_content_blocks(without_follow_up_questions(msg) if isinstance(msg, AIMessage) else msg)
             for msg in all_messages
             if isinstance(msg, SystemMessage | HumanMessage | AIMessage | ToolMessage)
         ]
         model_settings = {**request.model_settings, "parallel_tool_calls": False}
+        if simple and model_id in ("openai/deepseek-flash", "deepseek-flash"):
+            configured = {**(getattr(model, "model_kwargs", None) or {}), **model_settings}
+            if not {"thinking", "reasoning_effort", "reasoning", "extra_body"}.intersection(configured):
+                model_settings["extra_body"] = {"thinking": {"type": "disabled"}}
         logger.info(
             "Agent model call started: input_messages={}, filtered_messages={}, message_types={}, parallel_tool_calls={}",
             len(all_messages),
@@ -356,18 +391,25 @@ class DingMiddleware(AgentMiddleware):
             model_settings["parallel_tool_calls"],
         )
         system_message = with_follow_up_instructions(getattr(request, "system_message", None))
+        system_message = _with_atlas_attribution(system_message, filtered_messages)
         request = request.override(messages=filtered_messages, model_settings=model_settings, system_message=system_message)
         try:
-            response_locale = normalize_response_locale(get_config().get("configurable", {}).get("response_locale"))
+            configurable = get_config().get("configurable", {})
         except RuntimeError:
-            response_locale = None
-        if response_locale:
-            # Reinforce the selection for tool-enabled endpoints without changing stored messages.
+            configurable = {}
+        response_locale = normalize_response_locale(configurable.get("response_locale"))
+        translation = configurable.get("input_translation")
+        if response_locale or isinstance(translation, dict):
             for index in range(len(filtered_messages) - 1, -1, -1):
-                if isinstance(filtered_messages[index], HumanMessage):
-                    filtered_messages[index] = with_response_language_hint(filtered_messages[index], response_locale)
+                message = filtered_messages[index]
+                if isinstance(message, HumanMessage):
+                    if isinstance(translation, dict):
+                        message = await translate_question(message, translation)
+                    filtered_messages[index] = with_response_language_hint(message, response_locale) if response_locale else message
                     break
-            request = request.override(messages=filtered_messages, system_message=with_response_language(system_message, response_locale))
+            if response_locale:
+                system_message = with_response_language(system_message, response_locale)
+            request = request.override(messages=filtered_messages, system_message=system_message)
         try:
             result = await handler(request)
         except Exception:
@@ -387,6 +429,13 @@ class DingMiddleware(AgentMiddleware):
         tool_call_id = tool_call.get("id") or "unknown_tool_call_id"
         tool_name = request.tool.name if request.tool else "tool"
         tool_args = tool_call.get("args", {})
+        simple = tool_name in EWAS_TOOLS and is_simple_lookup(request.state.get("messages", []))
+        if simple and tool_name not in {PROBES, TRAIT_DISEASE} and not tool_args.get("offset"):
+            page_key = "limit" if tool_name in LIMIT_TOOLS else "size"
+            size = tool_args.get(page_key, PAGE_SIZE + 1)
+            if isinstance(size, int) and size > PAGE_SIZE and request.tool and page_key in request.tool.args:
+                tool_args = {**tool_args, page_key: PAGE_SIZE}
+                request = request.override(tool_call={**tool_call, "args": tool_args})
         logger.info(
             "Agent tool call started: tool_name={}, tool_call_id={}, arg_keys={}",
             tool_name,
@@ -399,13 +448,24 @@ class DingMiddleware(AgentMiddleware):
 
             # --- 分支 A: 处理 ToolMessage ---
             if isinstance(result, ToolMessage):
-                if result.status == "error" and tool_name.endswith(("search_genbase", "search_gwh_assemblies")):
+                if result.status == "error" and (tool_name in EWAS_TOOLS or tool_name.endswith(("search_genbase", "search_gwh_assemblies"))):
                     return result
                 content = result.content
                 artifact: dict[str, Any] | list[dict[str, Any]] | None = None
                 data = _extract_tool_data(content, result.artifact)
 
-                if tool_name.endswith("search_genbase") and isinstance(data.get("data"), dict) and data["data"].get("source") == "GenBase":
+                if result.status != "error" and (ewas := ewas_display(tool_name, tool_args, data)):
+                    artifact, model_text = make_query_artifact(
+                        source=tool_name,
+                        query=tool_args,
+                        data=ewas["result"],
+                        summary={k: v for k, v in data.items() if k.startswith("canonical_") or k in {"total", "trait_resolutions"}}
+                        if simple and not tool_args.get("offset")
+                        else {"total": data["total"], "summary": _structured_data_model_text(data)},
+                        displays=[ewas],
+                        auto_publish=True,
+                    )
+                elif tool_name.endswith("search_genbase") and isinstance(data.get("data"), dict) and data["data"].get("source") == "GenBase":
                     payload = data["data"]
                     display = {"type": "genbase-search", "title": f"GenBase · {payload['data_type']}", "result": payload, "sort_rule": tool_args.get("sort_rule", "desc")}
                     artifact, model_text = make_query_artifact(
@@ -495,7 +555,7 @@ class DingMiddleware(AgentMiddleware):
 
         except Exception as e:
             logger.exception("Agent tool call failed: tool_name={}, tool_call_id={}", tool_name, tool_call_id)
-            return Command(update={"messages": [ToolMessage(content=f"Execution Error: {str(e)}", tool_call_id=tool_call_id, is_error=True)]})
+            return Command(update={"messages": [ToolMessage(content=f"Execution Error: {str(e)}", tool_call_id=tool_call_id, status="error")]})
 
 
 class JsonTodoListMiddleware(TodoListMiddleware):
@@ -547,6 +607,9 @@ def build_simple_react_agent(
 ) -> CompiledStateGraph:
     logger.info("Building simple react agent: name={}, tool_count={}, has_system_prompt={}", name, len(tools), bool(system_prompt))
     tools, system_prompt = configure_data_tools(tools, system_prompt)
+    if name == "ewas" and not any(item.name == get_current_time.name for item in tools):
+        tools = [*tools, get_current_time]
+        system_prompt = f"{system_prompt or ''}\n\n{TIME_RULE}".strip()
     if tools and not any(item.name == "show_query_results" for item in tools):
         tools = [*tools, show_query_results]
     agent_middleware = list(middleware)

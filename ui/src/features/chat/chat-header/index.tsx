@@ -45,12 +45,12 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   const workflows = workflowsQ.data || [];
   return (
     <header
-      className={`z-40 flex h-14 w-full shrink-0 items-center border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 ${className}`}
+      className={`z-40 flex h-14 w-full shrink-0 items-center border-b border-border/70 bg-background px-4 text-foreground ${className}`}
     >
       <div className="flex w-full min-w-0 items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarTrigger className="md:hidden" />
-          <div className="min-w-0 truncate text-sm font-semibold">
+          <div className="min-w-0 truncate text-base font-semibold">
             {chat("copilot.title")}
           </div>
         </div>

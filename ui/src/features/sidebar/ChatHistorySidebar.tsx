@@ -184,9 +184,9 @@ export function ChatHistorySidebar({ workspaces }: ChatHistorySidebarProps) {
               <SidebarMenuButton
                 size="lg"
                 onClick={handleNewChat}
-                className="h-10 border border-sidebar-border bg-sidebar shadow-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:scale-[0.98] transition-all"
+                className="h-10 border border-sky-200 bg-white text-sky-800 hover:bg-sky-50 hover:text-sky-900 dark:border-sidebar-border dark:bg-sidebar-accent dark:text-sidebar-foreground active:scale-[0.98] transition-colors"
               >
-                <Plus className="mr-2 size-4 text-muted-foreground" />
+                <Plus className="mr-2 size-4" />
                 <span className="font-medium">{t("sidebar.newChat")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -209,7 +209,7 @@ export function ChatHistorySidebar({ workspaces }: ChatHistorySidebarProps) {
                   <button
                     type="button"
                     aria-expanded={!collapsedGroups[label]}
-                    className="flex w-full cursor-pointer select-none items-center justify-between px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground/50"
+                    className="flex w-full cursor-pointer select-none items-center justify-between px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground"
                     onClick={() => toggleGroup(label)}
                   >
                     <span>{groupLabels[label]}</span>

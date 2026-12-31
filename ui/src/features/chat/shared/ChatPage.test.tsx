@@ -15,6 +15,7 @@ const stopBackend = vi.fn().mockResolvedValue({ data: { stopped: true } });
 const setMessages = vi.fn();
 const replace = vi.fn();
 const closeArtifact = vi.fn();
+const openArtifact = vi.fn();
 let sidebarAttachments:
   | {
       enabled: boolean;
@@ -212,7 +213,7 @@ vi.mock("./AnalysisWorkspace", () => ({
     <>{children}</>
   ),
   AnalysisWorkspaceSlot: () => <div data-testid="analysis-workspace-slot" />,
-  useAnalysisWorkspace: () => ({ artifact: null, closeArtifact }),
+  useAnalysisWorkspace: () => ({ artifact: null, closeArtifact, openArtifact }),
 }));
 
 vi.mock("@/features/workflows/hooks", () => ({
@@ -821,6 +822,49 @@ describe("ChatPage", () => {
     expect(screen.getByTestId("message-view")).toHaveTextContent("live table");
   });
 
+  it("measures from initialization through completion and clears timing on thread change", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(100);
+    try {
+      const { rerender } = render(<ChatPage />);
+      act(() => {
+        void agentSubscriber?.onRunInitialized?.();
+      });
+      expect(screen.getByRole("timer")).toHaveTextContent("Elapsed");
+      act(() => {
+        now.mockReturnValue(600);
+        agentSubscriber?.onEvent({
+          event: { type: "RUN_STARTED", runId: "measured" },
+        });
+        now.mockReturnValue(1100);
+        agentSubscriber?.onToolCallStartEvent?.({
+          event: { toolCallName: "search_genes", toolCallId: "genes" },
+        });
+        now.mockReturnValue(3200);
+        agentSubscriber?.onEvent({
+          event: { type: "TOOL_CALL_RESULT", toolCallId: "genes" },
+        });
+        now.mockReturnValue(4100);
+        agentSubscriber?.onEvent({
+          event: { type: "TEXT_MESSAGE_CONTENT", delta: "Hi" },
+        });
+        now.mockReturnValue(5300);
+        agentSubscriber?.onEvent({ event: { type: "RUN_FINISHED" } });
+        agentSubscriber?.onRunFinalized?.();
+      });
+      expect(screen.queryByRole("timer")).toBeNull();
+      const summary = screen.getByText(/Response time/);
+      expect(summary).toHaveTextContent("5.2");
+      expect(summary.parentElement).toHaveTextContent(
+        /Startup0.5.*First text4.0.*Tool calls.*2.1/,
+      );
+      activeThreadId = "other";
+      rerender(<ChatPage />);
+      expect(screen.queryByText(/Response time/)).toBeNull();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("logs aggregated chat response timings when a run completes", () => {
     const consoleInfo = vi
       .spyOn(console, "info")
@@ -1091,6 +1135,33 @@ describe("ChatPage", () => {
       "Using tool: previous tool",
     );
     expect(screen.getAllByRole("button")).toHaveLength(3);
+  });
+
+  it("shows EWAS examples and sends the selected question verbatim", async () => {
+    workflowName = "ewas";
+    agentMessages = [];
+    render(<ChatPage />);
+
+    const questions = screen.getAllByRole("button");
+    expect(
+      questions.map((button) => button.getAttribute("aria-label")),
+    ).toEqual([
+      "At which sites might methylation affect the risk of Crohn’s disease?",
+      "Find EWAS publications on smoking.",
+      "Which diseases or traits are associated with cg06500161?",
+    ]);
+    questions[2].click();
+    await waitFor(() => {
+      expect(addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: "user",
+          content: "Which diseases or traits are associated with cg06500161?",
+        }),
+      );
+      expect(openArtifact).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "cg06500161 · EWAS Profiles" }),
+      );
+    });
   });
 
   it("shows three starter questions and sends the selected prompt", async () => {

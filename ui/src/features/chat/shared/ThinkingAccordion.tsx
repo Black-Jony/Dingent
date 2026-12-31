@@ -29,6 +29,7 @@ export interface ExecutionTraceData {
 }
 
 export interface RunProgressState {
+  timing?: import("./ResponseTime").ResponseTiming;
   messageId: string;
   thinkingText: string;
   isThinking: boolean;

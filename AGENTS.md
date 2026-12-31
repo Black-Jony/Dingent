@@ -4,6 +4,8 @@ This document provides core system instructions for AI coding agents operating w
 
 ## 1. Project Context & Architecture
 
+On branch `dingent-resource-v2_ewasplatform`, the project uses only the `ewas` workflow. Its sole assistant is `ewas`, with exactly two plugins, `Ewas_atlas` and `Ewas_datahub`. Use this scope for implementation and testing on this branch. The assistant instructions are documented in `docs/ewas-assistant.md` and loaded from the assistant configuration at runtime.
+
 Dingent is a cross-platform AI agent framework.
 - **Backend:** Python (FastAPI, LangGraph, SQLModel, Loguru, Typer CLI). Located under `src/dingent/`.
 - **Frontend:** Node.js / React / Next.js. Located in the `ui/` directory.

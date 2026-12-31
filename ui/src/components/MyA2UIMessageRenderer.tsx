@@ -38,6 +38,9 @@ import { useTranslations } from "next-intl";
 import { useAnalysisWorkspaceOptional } from "@/features/chat/shared/AnalysisWorkspace";
 import { GenBaseResults } from "@/features/chat/shared/GenBaseResults";
 import { GwhResults } from "@/features/chat/shared/GwhResults";
+import { EwasResults } from "@/features/chat/shared/EwasResults";
+import { ProbeProfiles } from "@/features/chat/shared/ProbeProfiles";
+import { singleProbe } from "@/features/chat/shared/probe-profiles";
 
 type ReactActivityMessageRenderer<TContent = any> = {
   activityType: string;
@@ -131,6 +134,10 @@ function AnalysisArtifactSurface({
   const generatedId = useId();
   const artifactId = artifactKey || generatedId;
   const isExpanded = workspace?.artifact?.id === artifactId;
+  const probe =
+    isExpanded && content?.type === "ewas-search"
+      ? singleProbe(content.query?.probeId)
+      : undefined;
   const inlineTarget = useRef<HTMLDivElement>(null);
   const [contentHost, setContentHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -181,7 +188,14 @@ function AnalysisArtifactSurface({
         hidden={isExpanded}
         className="min-w-0 overflow-x-auto"
       />
-      {contentHost && createPortal(children, contentHost)}
+      {contentHost &&
+        createPortal(
+          <>
+            {children}
+            {probe && <ProbeProfiles key={probe} probe={probe} />}
+          </>,
+          contentHost,
+        )}
     </section>
   );
 }
@@ -696,6 +710,9 @@ export function createA2UIMessageRenderer(
       );
     }
 
+    if (content.type === "ewas-search") {
+      return <EwasResults key={JSON.stringify(content)} content={content} />;
+    }
     if (content.type === "genbase-search") {
       return <GenBaseResults key={JSON.stringify(content)} content={content} />;
     }

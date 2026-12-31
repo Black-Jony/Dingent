@@ -11,6 +11,7 @@ from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 from pydantic import Field
 
+from dingent.engine.agents.ewas import ewas_summary
 from dingent.engine.agents.messages import ActivityMessage
 
 QUERY_ARTIFACT_TYPE = "query-result"
@@ -48,6 +49,9 @@ def _first_page_summary(display: dict[str, Any]) -> dict[str, Any] | None:
     result = display.get("result")
     if not isinstance(result, dict) or result.get("page") != 1:
         return None
+
+    if display.get("type") == "ewas-search" and result.get("offset") == 0 and isinstance(rows := result.get("rows"), list):
+        return ewas_summary(rows)
 
     if display.get("type") == "genbase-search" and isinstance(items := result.get("items"), list) and items:
         records = [item for item in items if isinstance(item, dict)]

@@ -61,6 +61,6 @@ export default async function RootLayout({
   );
 }
 export const metadata: Metadata = {
-  title: "Dingent Frontend",
-  description: "Dingent AI agent platform",
+  title: "EWAS Open Platform",
+  description: "EWAS Atlas & EWAS DataHub",
 };

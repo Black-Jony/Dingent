@@ -9,6 +9,7 @@ import {
   LogOut,
   Check,
 } from "lucide-react";
+import Image from "next/image";
 import { useRouter, useParams, usePathname } from "next/navigation";
 import {
   DropdownMenu,
@@ -67,6 +68,7 @@ export function WorkspaceSwitcher({
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const router = useRouter();
   const pathname = usePathname();
+  const isChat = pathname.endsWith("/chat");
 
   const handleSwitch = (workspaceSlug: string) => {
     const segments = pathname.split("/");
@@ -99,9 +101,22 @@ export function WorkspaceSwitcher({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <WorkspaceLogo name={activeName} className="size-8" />
+              {isChat ? (
+                <Image
+                  src="/dingent-resource/favicon.ico"
+                  alt=""
+                  width={32}
+                  height={32}
+                  unoptimized
+                  className="size-8 shrink-0 rounded-md"
+                />
+              ) : (
+                <WorkspaceLogo name={activeName} className="size-8" />
+              )}
               <div className="grid flex-1 text-start text-sm leading-tight">
-                <span className="truncate font-semibold">{activeName}</span>
+                <span className="truncate font-semibold">
+                  {isChat ? "EWAS Open Platform" : activeName}
+                </span>
                 <span className="truncate text-xs text-muted-foreground">
                   {workspaceMeta}
                 </span>

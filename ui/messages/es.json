@@ -223,6 +223,11 @@
       "info": "Información"
     },
     "thinking": {
+      "elapsed": "Tiempo transcurrido",
+      "duration": "Tiempo de respuesta",
+      "startup": "Inicio",
+      "firstText": "Primer texto",
+      "toolTimes": "Llamadas a herramientas",
       "initializing": "Iniciando...",
       "planUpdated": "Plan actualizado.",
       "step": "Paso {number}: {content}",
@@ -254,10 +259,18 @@
       "disclaimer": "AI puede cometer errores. Por favor, verifique información importante.",
       "open": "Charla abierta",
       "close": "Cerrar chat",
-      "title": "Dingent Chat",
+      "title": "Chat de EWAS",
       "welcome": "¿Cómo puedo ayudarte hoy?"
     },
     "starter": {
+      "ewas": {
+        "causalityLabel": "Inferencia causal",
+        "publicationsLabel": "Bibliografía",
+        "traitsLabel": "Rasgos asociados",
+        "causality": "¿En qué sitios podría la metilación influir en el riesgo de enfermedad de Crohn?",
+        "publications": "Busca publicaciones de EWAS sobre el tabaquismo.",
+        "traits": "¿Qué enfermedades o rasgos se asocian con cg06500161?"
+      },
       "capabilities": "Muéstrame lo que {agent} puede hacer con los datos disponibles.",
       "summary": "Resumir los datos más importantes que este flujo de trabajo puede acceder.",
       "analysis": "Ejecutar un análisis enfocado y explicar el resultado."

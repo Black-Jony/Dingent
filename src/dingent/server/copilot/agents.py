@@ -556,6 +556,7 @@ class DingLangGraphAGUIAgent(LangGraphAGUIAgent):
             **config.get("configurable", {}),
             "response_locale": normalize_response_locale((input.forwarded_props or {}).get("response_locale")),
             "tool_limit_run_id": input.run_id,
+            "input_translation": {},
         }
         previous_count = len(agent_state.values.get("messages", []))
         agent_state.values["messages"] = [msg for msg in agent_state.values.get("messages", []) if msg.type != "activity"]

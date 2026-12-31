@@ -15,6 +15,8 @@ from langgraph.config import get_config
 from langgraph.runtime import Runtime
 from langgraph.types import Command
 
+from dingent.engine.agents.ewas import EWAS_TOOLS, MAX_CALLS_PER_TURN, query_signature
+
 BUDGET_METADATA = "dingent_tool_call_budgets"
 
 
@@ -24,6 +26,10 @@ def _run_id() -> str:
 
 def _user_message(state: Mapping[str, Any]) -> HumanMessage | None:
     return next((message for message in reversed(state.get("messages", [])) if isinstance(message, HumanMessage)), None)
+
+
+def _ewas_attempts(budgets: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    return [item for entries in budgets.values() for item in entries if "ewas_query" in item]
 
 
 class PerTurnToolLimits(AgentMiddleware):
@@ -39,6 +45,13 @@ class PerTurnToolLimits(AgentMiddleware):
         user = _user_message({"messages": request.messages})
         budgets = user.response_metadata.get(BUDGET_METADATA, {}) if user else {}
         exhausted = {name for name, (key, limit) in self._limits.items() if len(budgets.get(key, [])) >= limit}
+        if len(_ewas_attempts(budgets)) >= MAX_CALLS_PER_TURN:
+            exhausted.update(EWAS_TOOLS)
+        for msg in reversed(request.messages):
+            if isinstance(msg, HumanMessage):
+                break
+            if isinstance(msg, ToolMessage) and msg.response_metadata.get("ewas_duplicate") and msg.name:
+                exhausted.add(msg.name)
         # Do not keep offering an exhausted tool to the model. The tool wrapper
         # still enforces the limit if a model nevertheless produces a stale call.
         available = [item for item in request.tools if (item.name if isinstance(item, BaseTool) else item.get("name")) not in exhausted]
@@ -53,6 +66,13 @@ class PerTurnToolLimits(AgentMiddleware):
             return None
         metadata = deepcopy(user.response_metadata)
         budgets = metadata.setdefault(BUDGET_METADATA, {})
+        attempts = _ewas_attempts(budgets)
+        failed = set()
+        for previous in reversed(state["messages"]):
+            if isinstance(previous, HumanMessage):
+                break
+            if isinstance(previous, ToolMessage) and previous.status == "error":
+                failed.add(previous.tool_call_id)
         changed = False
         for call in message.tool_calls:
             policy = self._limits.get(call["name"])
@@ -61,7 +81,14 @@ class PerTurnToolLimits(AgentMiddleware):
             key, limit = policy
             reservations = budgets.setdefault(key, [])
             if len(reservations) < limit and not any(item["id"] == call["id"] for item in reservations):
-                reservations.append({"id": call["id"], "run": _run_id(), "attempted": False})
+                item: dict[str, Any] = {"id": call["id"], "run": _run_id(), "attempted": False}
+                if call["name"] in EWAS_TOOLS:
+                    signature = query_signature(call["name"], call["args"])
+                    if len(attempts) >= MAX_CALLS_PER_TURN or any(entry["ewas_query"] == signature and entry["id"] not in failed for entry in attempts):
+                        continue
+                    item["ewas_query"] = signature
+                    attempts.append(item)
+                reservations.append(item)
                 changed = True
         if changed:
             return {"messages": [user.model_copy(update={"response_metadata": metadata})]}
@@ -77,6 +104,16 @@ class PerTurnToolLimits(AgentMiddleware):
         reservations = user.response_metadata.get(BUDGET_METADATA, {}).get(key, []) if user else []
         reservation = next((item for item in reservations if item["id"] == request.tool_call["id"]), None)
         if reservation is None or reservation["run"] != _run_id() or reservation["attempted"]:
+            if name in EWAS_TOOLS:
+                signature = query_signature(name, request.tool_call["args"])
+                if any(entry.get("ewas_query") == signature for entry in reservations):
+                    return ToolMessage(
+                        content="本轮已请求过相同条件，请直接使用已有结果作答，不要重复调用或更换工具。",
+                        name=name,
+                        tool_call_id=request.tool_call["id"],
+                        status="error",
+                        response_metadata={"ewas_duplicate": True},
+                    )
             return ToolMessage(
                 content="本轮该工具的调用次数已达上限。不要再次调用或重试；请根据已有信息直接继续处理用户请求。",
                 name=name,

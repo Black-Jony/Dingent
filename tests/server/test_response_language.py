@@ -10,12 +10,18 @@ from langchain_litellm.chat_models import litellm as langchain_litellm_chat_mode
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph_swarm import create_swarm
 from pydantic import Field
+from pytest_mock import MockerFixture
 
 from dingent.engine.agents.response_language import RESPONSE_LANGUAGES, normalize_response_locale, with_response_language, with_response_language_hint
 from dingent.engine.agents.simple_agent import build_simple_react_agent
 from dingent.engine.agents.state import MainState
 from dingent.engine.agents.tools import create_handoff_tool
 from dingent.server.copilot.agents import DingLangGraphAGUIAgent
+
+
+@pytest.fixture(autouse=True)
+def translation_service(mocker: MockerFixture) -> Any:
+    return mocker.patch("dingent.engine.agents.input_translation.translate_texts", side_effect=lambda texts: texts)
 
 
 class RecordingChatModel(FakeMessagesListChatModel):
@@ -97,7 +103,10 @@ async def test_switching_language_in_the_same_thread_replaces_the_previous_setti
 
 
 @pytest.mark.asyncio
-async def test_language_setting_survives_tool_execution_and_agent_handoff():
+async def test_language_setting_survives_tool_execution_and_agent_handoff(translation_service: Any) -> None:
+    translation_service.side_effect = None
+    translation_service.return_value = ["Introduce GenBase"]
+
     @tool
     def lookup(gene: str) -> str:
         """Return an original gene identifier."""
@@ -120,7 +129,9 @@ async def test_language_setting_survives_tool_execution_and_agent_handoff():
 
     assert len(first_model.prompts) == 2
     assert len(final_model.prompts) == 1
+    translation_service.assert_awaited_once_with(["请介绍 GenBase"])
     for prompt in [*first_model.prompts, *final_model.prompts]:
+        assert str(next(msg.content for msg in prompt if isinstance(msg, HumanMessage))).startswith("Introduce GenBase\n\nResponse language: French")
         assert "Current response language: French (fr)" in str(prompt[0].content)
     tool_results = [event.content for event in events if event.type == EventType.TOOL_CALL_RESULT]
     assert "TP53" in tool_results

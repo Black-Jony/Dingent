@@ -223,6 +223,11 @@
       "info": "信息"
     },
     "thinking": {
+      "elapsed": "已用时",
+      "duration": "响应耗时",
+      "startup": "启动等待",
+      "firstText": "首段正文",
+      "toolTimes": "工具调用",
       "initializing": "正在初始化...",
       "planUpdated": "计划已更新。",
       "step": "步骤 {number}：{content}",
@@ -254,10 +259,18 @@
       "disclaimer": "AI 可能会出错，请核实重要信息。",
       "open": "打开聊天",
       "close": "关闭聊天",
-      "title": "Dingent 聊天",
+      "title": "EWAS 聊天",
       "welcome": "今天有什么可以帮你？"
     },
     "starter": {
+      "ewas": {
+        "causalityLabel": "因果推断",
+        "publicationsLabel": "文献检索",
+        "traitsLabel": "性状关联",
+        "causality": "帮我查询下哪些位点的甲基化会影响克罗恩病的发生",
+        "publications": "帮我查找吸烟相关的 EWAS 文献",
+        "traits": "cg06500161 与哪些疾病或性状有关？"
+      },
       "capabilities": "展示 {agent} 可以用现有数据完成哪些任务。",
       "summary": "总结这个工作流能够访问的关键数据。",
       "analysis": "执行一次聚焦分析并解释结果。"

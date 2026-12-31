@@ -223,6 +223,11 @@
       "info": "Informations"
     },
     "thinking": {
+      "elapsed": "Temps écoulé",
+      "duration": "Temps de réponse",
+      "startup": "Démarrage",
+      "firstText": "Premier texte",
+      "toolTimes": "Appels d’outils",
       "initializing": "Initialisation...",
       "planUpdated": "Plan actualisé.",
       "step": "Étape {number}: {content}",
@@ -254,10 +259,18 @@
       "disclaimer": "L'IA peut faire des erreurs. Veuillez vérifier les informations importantes.",
       "open": "Ouvrir le chat",
       "close": "Fermer le chat",
-      "title": "Clavardage",
+      "title": "Clavardage EWAS",
       "welcome": "Comment puis-je vous aider aujourd'hui ?"
     },
     "starter": {
+      "ewas": {
+        "causalityLabel": "Inférence causale",
+        "publicationsLabel": "Bibliographie",
+        "traitsLabel": "Traits associés",
+        "causality": "À quels sites la méthylation pourrait-elle influencer le risque de maladie de Crohn ?",
+        "publications": "Trouve des publications EWAS sur le tabagisme.",
+        "traits": "Quelles maladies ou quels traits sont associés à cg06500161 ?"
+      },
       "capabilities": "Montrez-moi ce que {agent} peut faire avec les données disponibles.",
       "summary": "Résumez les données les plus importantes auxquelles ce workflow peut accéder.",
       "analysis": "Exécutez une analyse ciblée et expliquez le résultat."

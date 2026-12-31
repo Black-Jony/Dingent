@@ -223,6 +223,11 @@
       "info": "Info"
     },
     "thinking": {
+      "elapsed": "Elapsed",
+      "duration": "Response time",
+      "startup": "Startup",
+      "firstText": "First text",
+      "toolTimes": "Tool calls",
       "initializing": "Initializing...",
       "planUpdated": "Plan updated.",
       "step": "Step {number}: {content}",
@@ -254,10 +259,18 @@
       "disclaimer": "AI can make mistakes. Please verify important information.",
       "open": "Open chat",
       "close": "Close chat",
-      "title": "Dingent Chat",
+      "title": "EWAS Chat",
       "welcome": "How can I help you today?"
     },
     "starter": {
+      "ewas": {
+        "causalityLabel": "Causal inference",
+        "publicationsLabel": "Literature search",
+        "traitsLabel": "Trait associations",
+        "causality": "At which sites might methylation affect the risk of Crohn’s disease?",
+        "publications": "Find EWAS publications on smoking.",
+        "traits": "Which diseases or traits are associated with cg06500161?"
+      },
       "capabilities": "Show me what {agent} can do with the available data.",
       "summary": "Summarize the most important data this workflow can access.",
       "analysis": "Run a focused analysis and explain the result."
